@@ -30,7 +30,7 @@ Monolito modular: un paquete por módulo bajo `src/main/java/com/barberia/`.
 
 ```bash
 docker compose up -d                                   # Postgres local
-mvn spring-boot:run -Dspring-boot.run.profiles=dev     # API con datos de ejemplo
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev     # API con datos de ejemplo
 # Salud: http://localhost:8080/actuator/health
 ```
 
@@ -39,7 +39,7 @@ En IntelliJ: abre esta carpeta como proyecto Maven y, en la configuración de ej
 ## Pruebas
 
 ```bash
-mvn verify   # incluye la prueba de solapamiento de citas (necesita Docker)
+./mvnw verify   # incluye la prueba de solapamiento de citas (necesita Docker)
 ```
 
 ## Base de datos

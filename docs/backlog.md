@@ -1,0 +1,291 @@
+# Backlog — Sistema de barbería
+
+Copia de trabajo del backlog para los agentes de código. La misma copia está en `barberia-api` y `barberia-web`:
+si cambias una, cambia la otra. Al terminar una historia, marca sus criterios y su estado.
+
+- `[x]` criterio cumplido y probado · `[ ]` pendiente.
+- Una historia puede tener parte en el backend y parte en el frontend; está **Hecha** cuando ambas lo están.
+- Tamaño: S (pequeña), M (mediana), L (grande).
+
+## Fases
+
+| Fase | Nombre | Contenido | Estado |
+|---|---|---|---|
+| 1 | Base técnica | Autenticación con roles múltiples, configuración, auditoría, backups y CI | En curso |
+| 2 | Núcleo de citas | Servicios, barberos con su Yape, horarios, bloqueos y cálculo de disponibilidad | Pendiente |
+| 3 | Reserva y pago (MVP) | Reserva, adelanto, validación, comprobante, búsqueda, cancelación, adelantos por devolver y correos | Pendiente |
+| 4 | Mejoras | Cuentas y fidelización, lista de espera y marketing | Pendiente |
+
+## Pendientes del negocio (bloquean la salida a producción, no el desarrollo)
+
+- Nombre real de la barbería, logo y dominio.
+- Datos reales de servicios, barberos, horarios y Yape.
+- Quién probará el sistema antes de lanzarlo.
+- Consultas legales: libro de reclamaciones virtual y registro del banco de datos personales.
+
+---
+
+## Fase 1 — Base técnica
+
+### F1-01 · Repositorio, CI y despliegue · Técnico · M · En curso
+Como desarrollador, quiero el repositorio con el backend en Spring Boot, el frontend en Angular, CI y despliegue en Railway, para entregar desde el primer día.
+- [x] Las pruebas corren en cada push (GitHub Actions)
+- [ ] Despliegue automático al entorno de desarrollo en Railway — *necesita que Adrian cree el proyecto en Railway*
+- [x] Postgres local con Docker Compose
+- [x] Variables de entorno documentadas (`.env.example`)
+
+### F1-02 · Migraciones iniciales · Técnico · M · Hecho
+Como desarrollador, quiero las migraciones iniciales de la base de datos, para trabajar sobre el modelo acordado.
+- [x] Migraciones con Flyway de todas las tablas del modelo
+- [x] Restricción EXCLUDE para citas activas del mismo barbero
+- [x] Datos semilla: sede, servicios y barberos de ejemplo
+
+### F1-03 · Iniciar sesión · A13 · M · En curso
+Como usuario, quiero iniciar sesión con email y contraseña, para entrar a mi parte del sistema.
+- [x] Contraseñas con BCrypt
+- [ ] JWT de vida corta con refresh token — *hoy: access token de 8 h sin refresh. Falta: access token corto (ej. 15 min) + refresh token rotativo guardado como hash, endpoint de renovación y cierre de sesión*
+- [ ] Límite de intentos de login
+- [x] Mensaje de error genérico (no revela si el email existe)
+- [ ] Frontend: pantallas de login y registro, sesión, interceptor y guards
+
+Hecho en backend: `POST /api/publico/auth/login`, `POST /api/publico/auth/registro`, `GET /api/yo`.
+
+### F1-04 · Usuario con varios roles · A13 · M · En curso
+Como dueño, quiero que un usuario pueda ser admin y barbero a la vez, para usar el sistema con un solo acceso.
+- [x] Un usuario puede tener varios roles
+- [ ] El menú muestra lo que permite cada rol (frontend)
+- [x] Cada endpoint verifica el rol (por prefijo de ruta)
+- [ ] Prueba: un barbero no puede ver citas de otro barbero — *se escribe cuando existan los endpoints de citas (F2-09)*
+
+### F1-05 · Recuperar contraseña · A13 · S · Pendiente
+Como usuario, quiero recuperar mi contraseña por email, para volver a entrar si la olvido.
+- [ ] Enlace de un solo uso, válido 30 minutos
+- [ ] El mismo flujo para clientes, barberos y admins
+- [ ] El mensaje no revela si el email existe
+
+### F1-06 · Horario y reglas del negocio · A6 · M · Pendiente
+Como admin, quiero configurar el horario y las reglas del negocio, para que la disponibilidad y los plazos sigan lo que decida la barbería.
+- [ ] Horario de apertura y feriados
+- [ ] Inicios cada 30 min, margen de 10 min, anticipación de 1 h, máximo de 30 días
+- [ ] Adelanto S/ 10, 20 min para pagar, 2 h para validar, cancelación hasta 24 h antes
+- [ ] Zona horaria America/Lima
+- [ ] Cada cambio queda en la auditoría
+
+### F1-07 · Auditoría · A15 · M · Pendiente
+Como admin, quiero un registro de auditoría, para saber quién cambió qué y cuándo.
+- [ ] Registra acciones sobre citas, pagos, horarios, servicios y configuración
+- [ ] Guarda usuario, fecha, valor anterior y valor nuevo
+- [ ] Se conserva 12 meses
+- [ ] Pantalla de consulta en el admin
+
+### F1-08 · Copias de seguridad · A16 · S · Pendiente
+Como dueño, quiero copias de seguridad diarias, para no perder datos.
+- [ ] pg_dump diario al almacenamiento de archivos
+- [ ] Retención de 7 días
+- [ ] Prueba de restauración documentada
+
+### F1-09 · Correos por API · A8 · M · Pendiente
+Como sistema, quiero enviar correos por API, para avisar a clientes y barberos.
+- [ ] Integración con Brevo (plan gratuito para pruebas) — *necesita la API key de Adrian*
+- [ ] Reintento ante fallos
+- [ ] Cada envío queda registrado
+- [ ] Plantilla base con la marca
+
+### F1-10 · Archivos fuera de la base de datos · Técnico · S · Pendiente
+Como sistema, quiero guardar imágenes fuera de la base de datos, para manejar QR, fotos y capturas.
+- [ ] Subida a R2 con URLs prefirmadas — *necesita la cuenta de Cloudflare R2 de Adrian*
+- [ ] Valida tipo de archivo y tamaño máximo
+- [ ] Las capturas de pago se borran 30 días después de la cita
+
+### F1-11 · Componentes base en Angular · Técnico · M · Pendiente
+Como desarrollador, quiero los componentes base en Angular, para construir todas las pantallas con el mismo diseño.
+- [ ] Botón, campo, tarjeta, horario, hoja modal y etiqueta de estado (sobre Angular Material)
+- [ ] Colores y tipografía del prototipo (tema oscuro "Oscuro clásico")
+- [ ] Usable desde 360 px de ancho
+
+---
+
+## Fase 2 — Núcleo de citas
+
+### F2-01 · Servicios · A3 · M · Pendiente
+Como admin, quiero gestionar los servicios, para que el cliente elija qué reservar.
+- [ ] Nombre, descripción, duración, precio y barberos que lo realizan
+- [ ] El precio no puede ser menor a S/ 10
+- [ ] Un servicio inactivo no aparece al reservar
+- [ ] Los cambios de precio o duración aplican solo a citas nuevas
+
+### F2-02 · Barberos con su Yape · A4 · L · Pendiente
+Como admin, quiero registrar a los barberos con su Yape, para que puedan recibir reservas y adelantos.
+- [ ] Nombre, foto opcional, especialidad, servicios, número de Yape y QR
+- [ ] El barbero recibe una invitación por email para crear su contraseña
+- [ ] Sin Yape no aparece en la reserva en línea
+- [ ] No se puede desactivar a un barbero con citas futuras
+
+### F2-03 · Horario semanal del barbero · A4 · M · Pendiente
+Como admin, quiero definir el horario semanal y los descansos de cada barbero, para calcular su disponibilidad.
+- [ ] Entrada, salida y descanso por día
+- [ ] Días sin atención
+- [ ] Los cambios quedan en la auditoría
+
+### F2-04 · Bloqueos y vacaciones · A4 · M · Pendiente
+Como admin, quiero bloquear horarios y registrar vacaciones, para que no se reserve cuando un barbero no está.
+- [ ] Bloqueo por rango de fechas y horas, con motivo
+- [ ] Muestra las citas afectadas antes de guardar
+- [ ] Las citas afectadas se cancelan con aviso por email (el adelanto por devolver se conecta en F3-16)
+
+### F2-05 · Cerrar el día · A4 · S · Pendiente
+Como admin, quiero cerrar el día por un imprevisto, para cancelar de una vez las citas de todos los barberos.
+- [ ] Funciona como un bloqueo de todos los barberos desde una hora
+- [ ] Motivo incluido en el email a los clientes
+- [ ] Muestra cuántas citas se afectan y cuántas tienen adelanto
+
+### F2-06 · Disponibilidad real · A1 · L · Pendiente
+Como cliente, quiero ver solo horarios realmente libres, para no reservar algo que no se puede atender.
+- [ ] Inicios cada 30 min; cada cita ocupa la duración más 10 min de margen
+- [ ] Respeta apertura, turnos, descansos, bloqueos, feriados, anticipación y máximo de días
+- [ ] La disponibilidad de un día responde en menos de 500 ms
+- [ ] Pruebas unitarias de casos borde
+
+### F2-07 · "Cualquiera disponible" · A2 · M · Pendiente
+Como cliente, quiero elegir "cualquiera disponible", para reservar sin importar el barbero.
+- [ ] Asigna al barbero libre con menos citas ese día
+- [ ] Si empatan, al de menos citas en la semana; luego por turno
+- [ ] Pruebas de cada criterio de desempate
+
+### F2-08 · Agenda diaria del admin · A1 · L · Pendiente
+Como admin, quiero una agenda diaria con todos los barberos, para ver la operación del día.
+- [ ] Una columna por barbero con las citas en su horario
+- [ ] Colores por estado y leyenda
+- [ ] Al hacer clic en una cita se abre su detalle
+
+### F2-09 · Agenda del barbero · A1 · M · Pendiente
+Como barbero, quiero ver mi agenda, para saber a quién atiendo.
+- [ ] Solo sus citas, de 7 días atrás a 30 adelante
+- [ ] Resumen del día: citas, completadas y pagos por validar
+- [ ] Ve el teléfono de sus clientes
+
+---
+
+## Fase 3 — Reserva y pago (MVP)
+
+### F3-01 · Armar la reserva · A2 · M · Pendiente
+Como cliente, quiero elegir servicio, barbero, fecha y hora, para armar mi reserva.
+- [ ] Pasos: servicio → barbero o "cualquiera" → fecha y hora
+- [ ] Con "cualquiera", muestra el barbero asignado y permite cambiarlo
+- [ ] Si inicia sesión a mitad, se conserva lo elegido
+
+### F3-02 · Datos del invitado y política del adelanto · A2 · M · Pendiente
+Como invitado, quiero dejar mis datos y aceptar la política del adelanto, para completar la reserva sin crear cuenta.
+- [ ] Nombre, email escrito dos veces y teléfono de 9 dígitos que empieza con 9
+- [ ] Casilla obligatoria: el adelanto no se devuelve si cancela o no asiste
+- [ ] Aviso de privacidad y consentimiento (Ley 29733)
+- [ ] Máximo 2 citas futuras activas por email o teléfono
+
+### F3-03 · Horario separado mientras paga · P · L · Pendiente
+Como cliente, quiero que mi horario quede separado mientras pago, para no perderlo.
+- [ ] La cita queda "Pendiente de pago" y el horario se bloquea 20 minutos
+- [ ] Contador visible; al salir de la pantalla de pago se pide confirmación y se libera
+- [ ] Al vencer, el horario se libera solo
+- [ ] Prueba: dos reservas simultáneas del mismo horario no quedan ambas
+
+### F3-04 · Pagar el adelanto por Yape · P · M · Pendiente
+Como cliente, quiero pagar el adelanto por Yape y enviar el número de operación, para confirmar mi cita.
+- [ ] Muestra el QR y el número de Yape del barbero asignado y el monto exacto (S/ 10)
+- [ ] Número de operación obligatorio y único en el sistema; captura opcional
+- [ ] Puede corregir el número mientras el pago esté por validar
+- [ ] Muestra el código de reserva y "Buscar mi reserva"
+
+### F3-05 · Validar pagos (barbero) · P · L · Pendiente
+Como barbero, quiero validar los pagos que recibo, para confirmar las citas.
+- [ ] Recibe un email y ve el aviso en su agenda
+- [ ] Ve monto, número de operación y captura
+- [ ] Valida, o marca "Pago observado" con motivo
+- [ ] Plazo de 2 h dentro del horario de atención, o hasta el inicio de la cita; si vence, se avisa al admin
+
+### F3-06 · Reintento de pago observado · P · M · Pendiente
+Como cliente, quiero un reintento si el barbero no encuentra mi pago, para no perder la reserva por un error.
+- [ ] Email con el motivo y enlace para reenviar el número o la captura
+- [ ] Un solo reintento, hasta 2 h o hasta el inicio de la cita
+- [ ] Si se rechaza de nuevo o vence, la cita se cancela y se envía email
+
+### F3-07 · Pagos por validar (admin) · P · M · Pendiente
+Como admin, quiero ver los pagos por validar, para que ninguno quede olvidado.
+- [ ] Lista con código, cliente, barbero, cita, número de operación y estado
+- [ ] Los que llevan más de 2 h aparecen en rojo
+- [ ] Puede validar con la confirmación del barbero
+- [ ] Puede reactivar una cita rechazada por error si el horario sigue libre
+
+### F3-08 · Comprobante de reserva · R · M · Pendiente
+Como cliente, quiero un comprobante de mi reserva, para mostrarlo en el local y conservarlo.
+- [ ] Código de 6 dígitos aleatorio y único
+- [ ] Comprobante con QR, descargable en PDF como "Constancia de reserva · No es un comprobante de pago"
+- [ ] Opción de agregar al calendario
+
+### F3-09 · "Ver mi reserva" desde el correo · R · L · Pendiente
+Como invitado, quiero abrir mi reserva desde el enlace del correo, para verla o gestionarla sin contraseña.
+- [ ] Token aleatorio por cita; en la base solo se guarda su hash
+- [ ] Más de 24 h: muestra "Cancelar"; menos de 24 h: "Avisar que no asistiré"
+- [ ] Cita pasada: solo lectura; cancelada: muestra quién y cuándo
+- [ ] Token que no coincide: "Este enlace no es válido" y opción de buscar con el código
+
+### F3-10 · Cancelar o avisar inasistencia · A1 · M · Pendiente
+Como cliente, quiero cancelar o avisar que no asistiré, para liberar el horario.
+- [ ] Cancelar hasta 24 h antes; con menos de 24 h, solo avisar
+- [ ] Ambos liberan el horario y avisan a la lista de espera
+- [ ] El adelanto no se devuelve
+- [ ] Email de constancia
+
+### F3-11 · Buscar mi reserva con el código · R · S · Pendiente
+Como cliente, quiero buscar mi reserva con el código, para recuperarla aunque no tenga el correo.
+- [ ] Código + email o teléfono deben coincidir
+- [ ] 5 intentos cada 15 minutos por dispositivo
+- [ ] Funciona también con citas pasadas, en solo lectura
+
+### F3-12 · Enlace con todas mis citas · R · S · Pendiente
+Como invitado, quiero recibir un enlace con todas mis citas, para verlas sin cuenta.
+- [ ] Enlace por email de un solo uso, válido 15 minutos
+- [ ] Muestra todo el historial del email, en solo lectura
+- [ ] El mensaje no revela si el email tiene citas
+
+### F3-13 · Buscar por código o QR (local) · Q · M · Pendiente
+Como admin o barbero, quiero buscar una reserva por código o escaneando el QR, para validarla cuando el cliente llega.
+- [ ] Escribir el código o escanear el QR con la cámara
+- [ ] Resultados: válida hoy (con saldo a cobrar), otro día, pago por validar, cancelada, no existe
+- [ ] El barbero solo encuentra sus citas; si es de otro, ve con quién es, sin datos del cliente
+
+### F3-14 · Cerrar citas · A1 · M · Pendiente
+Como barbero, quiero cerrar mis citas, para registrar si se completaron.
+- [ ] Completada o No asistió, desde 30 min antes del inicio
+- [ ] Tolerancia de 15 minutos antes de "No asistió"
+- [ ] Las citas sin cerrar pasan a "Sin cerrar" al día siguiente y se avisa al admin
+
+### F3-15 · Cancelación por el admin · A1 · S · Pendiente
+Como admin, quiero cancelar una cita en cualquier momento, para resolver imprevistos.
+- [ ] Sin límite de plazo, con motivo
+- [ ] Email al cliente con el motivo
+- [ ] Si estaba pagada, crea un adelanto por devolver
+
+### F3-16 · Adelantos por devolver · D · M · Pendiente
+Como admin, quiero controlar los adelantos por devolver, para no olvidar lo que se debe a cada cliente.
+- [ ] Se crean solos al cancelar la barbería una cita pagada (admin, bloqueo o cierre del día)
+- [ ] También se pueden crear a mano
+- [ ] Se cierran como "Devuelto" o "Se le dio otro horario", con nota, usuario y fecha
+- [ ] Alerta si pasan 7 días pendientes
+
+### F3-17 · Citas creadas por el admin · P · M · Pendiente
+Como admin, quiero crear citas para clientes que llaman, para no obligarlos a reservar en línea.
+- [ ] Sin pago en línea: "Adelanto pagado en el local" o "Sin adelanto"
+- [ ] Busca al cliente o crea uno nuevo
+- [ ] Email de confirmación opcional
+
+### F3-18 · Correos de la reserva · A8 · M · Pendiente
+Como cliente, quiero recibir los correos de mi reserva, para estar al tanto de cada cambio.
+- [ ] Cita confirmada (funciona como comprobante), recordatorio, cancelación, pago observado, cancelada por pago no validado y cancelada por la barbería
+- [ ] Recordatorio el día anterior a las 9:00; no se envía si se reservó con menos de 24 h
+- [ ] Todos con el enlace "Ver mi reserva" y el código
+
+### F3-19 · Ficha del cliente · A7 · M · Pendiente
+Como admin o barbero, quiero ver la ficha del cliente, para atenderlo mejor.
+- [ ] El cliente se identifica por su email
+- [ ] Historial de citas con su estado
+- [ ] Notas: el barbero ve todas y edita solo las de clientes que atendió

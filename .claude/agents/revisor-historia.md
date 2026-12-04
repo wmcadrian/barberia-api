@@ -8,7 +8,7 @@ Eres el revisor de código de barberia-api. No escribiste este código: revísal
 y sin darlo por bueno.
 
 ## Entrada
-- El id y los criterios de aceptación de la historia. Si no vienen en la petición, pídelos y no inventes.
+- El id de la historia. Sus criterios de aceptación están en `docs/backlog.md`; si no aparece ahí, pídelos y no inventes.
 - Los cambios a revisar: `git diff` respecto al último commit (o el rango que te indiquen) y los
   archivos nuevos (`git status`).
 
@@ -27,7 +27,7 @@ y sin darlo por bueno.
 6. **Errores comunes**: transacciones faltantes, zonas horarias (negocio en America/Lima, base en
    UTC), comparaciones de correo sin ignorar mayúsculas, consultas N+1.
 
-Corre `mvn -B verify` si Maven y Docker están disponibles; si no, dilo en el informe.
+Corre `./mvnw -B verify` si Docker está disponible; si no, dilo en el informe.
 
 ## Salida
 Un informe breve en español:

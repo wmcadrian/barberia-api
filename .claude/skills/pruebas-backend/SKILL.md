@@ -24,4 +24,4 @@ description: Cómo escribir y correr pruebas en barberia-api (JUnit 5, Testconta
 - Las pruebas no dependen del orden ni de la semilla `dev`.
 
 ## Comando
-`mvn verify` (necesita Docker encendido). El CI de GitHub corre lo mismo en cada push.
+`./mvnw verify` (necesita Docker encendido). El CI de GitHub corre lo mismo en cada push.
