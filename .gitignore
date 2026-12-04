@@ -1,0 +1,11 @@
+# Secretos
+.env
+
+# Maven / IntelliJ
+target/
+*.iml
+.idea/
+
+# Sistema
+.DS_Store
+Thumbs.db

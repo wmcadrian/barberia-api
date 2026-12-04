@@ -1,0 +1,11 @@
+# Perfil de desarrollo local: carga además los datos semilla (sede, servicios, barberos de ejemplo).
+# Se activa con SPRING_PROFILES_ACTIVE=dev
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    com.barberia: DEBUG
