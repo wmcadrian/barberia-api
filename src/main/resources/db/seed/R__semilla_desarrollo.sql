@@ -65,3 +65,25 @@ ON CONFLICT (barbero_id, dia_semana) DO NOTHING;
 INSERT INTO regla_fidelizacion (id, sede_id, visitas_requeridas, servicio_beneficio_id)
 VALUES ('00000000-0000-0000-0000-000000000301', '00000000-0000-0000-0000-000000000001', 10, '00000000-0000-0000-0000-000000000101')
 ON CONFLICT (id) DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- Usuarios de desarrollo (F1-03). Contraseña de todos: Barberia2026!
+-- ---------------------------------------------------------------------
+INSERT INTO usuario (id, email, hash_contrasena, verificado) VALUES
+    ('00000000-0000-0000-0000-000000000501', 'admin@barberia.test',   '$2a$10$OHh6EEVGmt3/mWYeuthmMuX2DyEwUqm2fCQksdO.sRsbKkGEBK02q', true),
+    ('00000000-0000-0000-0000-000000000502', 'luis@barberia.test',    '$2a$10$OHh6EEVGmt3/mWYeuthmMuX2DyEwUqm2fCQksdO.sRsbKkGEBK02q', true),
+    ('00000000-0000-0000-0000-000000000503', 'cliente@barberia.test', '$2a$10$OHh6EEVGmt3/mWYeuthmMuX2DyEwUqm2fCQksdO.sRsbKkGEBK02q', true)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO usuario_rol (usuario_id, rol) VALUES
+    ('00000000-0000-0000-0000-000000000501', 'ADMIN'),
+    ('00000000-0000-0000-0000-000000000502', 'BARBERO'),
+    ('00000000-0000-0000-0000-000000000503', 'CLIENTE')
+ON CONFLICT DO NOTHING;
+
+UPDATE barbero SET usuario_id = '00000000-0000-0000-0000-000000000502'
+WHERE id = '00000000-0000-0000-0000-000000000201' AND usuario_id IS NULL;
+
+INSERT INTO cliente (id, usuario_id, email, nombre, telefono, consentimiento_privacidad_en) VALUES
+    ('00000000-0000-0000-0000-000000000601', '00000000-0000-0000-0000-000000000503', 'cliente@barberia.test', 'Cliente Demo', '999888777', now())
+ON CONFLICT DO NOTHING;

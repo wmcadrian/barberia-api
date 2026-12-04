@@ -1,0 +1,45 @@
+package com.barberia.seguridad;
+
+import java.time.Duration;
+import java.time.Instant;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.stereotype.Service;
+
+@Service
+public class TokenService {
+
+    static final String EMISOR = "barberia-api";
+    static final String CLAIM_ROLES = "roles";
+
+    private final JwtEncoder encoder;
+    private final Duration duracion;
+
+    public TokenService(JwtEncoder encoder, @Value("${barberia.jwt.duracion}") Duration duracion) {
+        this.encoder = encoder;
+        this.duracion = duracion;
+    }
+
+    public TokenEmitido emitir(Usuario usuario) {
+        Instant ahora = Instant.now();
+        Instant expira = ahora.plus(duracion);
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(EMISOR)
+                .subject(usuario.getId().toString())
+                .issuedAt(ahora)
+                .expiresAt(expira)
+                .claim("email", usuario.getEmail())
+                .claim(CLAIM_ROLES, usuario.getRoles().stream().map(Enum::name).sorted().toList())
+                .build();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        String valor = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return new TokenEmitido(valor, expira);
+    }
+
+    public record TokenEmitido(String valor, Instant expiraEn) {
+    }
+}

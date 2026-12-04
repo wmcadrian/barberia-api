@@ -15,6 +15,9 @@ spring:
           time_zone: UTC
   flyway:
     locations: classpath:db/migration
+  mvc:
+    problemdetails:
+      enabled: true
 
 server:
   port: ${PORT:8080}
@@ -29,3 +32,7 @@ barberia:
   zona-horaria: America/Lima
   cors:
     origenes-permitidos: ${CORS_ORIGINS:http://localhost:4200}
+  jwt:
+    # En Railway configura JWT_SECRET (mínimo 32 caracteres). El valor por defecto es solo para desarrollo.
+    secreto: ${JWT_SECRET:solo-para-desarrollo-cambiar-en-produccion-0123456789}
+    duracion: ${JWT_DURACION:8h}

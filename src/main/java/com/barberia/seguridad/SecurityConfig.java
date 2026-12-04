@@ -7,28 +7,36 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Configuración base de seguridad (F1-01).
+ * F1-03/F1-04: API sin sesión de servidor, autenticada con JWT (cabecera Bearer).
  *
- * Por ahora solo deja públicos la salud de la app y las rutas /api/publico/**
- * (reserva, búsqueda por código, enlace de gestión). El login con JWT y los roles
- * llegan en F1-03 y F1-04.
+ * Reglas por prefijo de ruta:
+ * - /api/publico/** : sin sesión (reserva de invitados, login, registro, enlaces de gestión).
+ * - /api/admin/**   : solo ADMIN.
+ * - /api/barbero/** : BARBERO o ADMIN (el admin también puede ser barbero).
+ * - /api/cliente/** : solo CLIENTE.
+ * - Lo demás bajo /api: cualquier usuario con sesión.
  */
 @Configuration
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationConverter jwtConverter) throws Exception {
         http
             .csrf(csrf -> csrf.disable())
             .cors(Customizer.withDefaults())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                 .requestMatchers("/api/publico/**").permitAll()
+                .requestMatchers("/api/admin/**").hasRole(Rol.ADMIN.name())
+                .requestMatchers("/api/barbero/**").hasAnyRole(Rol.BARBERO.name(), Rol.ADMIN.name())
+                .requestMatchers("/api/cliente/**").hasRole(Rol.CLIENTE.name())
                 .anyRequest().authenticated())
+            .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwtConverter)))
             .httpBasic(b -> b.disable())
             .formLogin(f -> f.disable());
         return http.build();

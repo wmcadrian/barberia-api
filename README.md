@@ -51,3 +51,15 @@ mvn verify   # incluye la prueba de solapamiento de citas (necesita Docker)
 ## Variables de entorno
 
 Ver `.env.example`. `CORS_ORIGINS` debe incluir la URL del frontend (`http://localhost:4200` en desarrollo).
+
+## Autenticación (F1-03 / F1-04)
+
+- `POST /api/publico/auth/registro`: crea la cuenta de un cliente y devuelve la sesión. Si el correo ya reservó como invitado, su ficha pasa a la cuenta.
+- `POST /api/publico/auth/login`: devuelve `{ token, expiraEn, usuario }`.
+- `GET /api/yo`: datos del usuario de la sesión. Enviar `Authorization: Bearer <token>`.
+
+Acceso por prefijo: `/api/publico/**` libre, `/api/admin/**` ADMIN, `/api/barbero/**` BARBERO o ADMIN, `/api/cliente/**` CLIENTE; el resto de `/api` pide sesión.
+
+Usuarios de desarrollo (perfil `dev`), contraseña `Barberia2026!`: `admin@barberia.test`, `luis@barberia.test` (barbero), `cliente@barberia.test`.
+
+En producción configura `JWT_SECRET` (mínimo 32 caracteres).
