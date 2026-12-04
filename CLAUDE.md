@@ -26,6 +26,12 @@ com.barberia.<modulo>   citas · pagos · barberos · clientes · correos · con
 - Zona horaria de negocio: `America/Lima`; en base de datos todo en UTC (`timestamptz`, `Instant`).
 - Commits: `F1-03: descripción corta`.
 
+## Implementación automática de historias
+Desde este repo, `/hu` coordina todo: `/hu F1-05`, `/hu fase 1` o `/hu` (la siguiente pendiente).
+Reparte a `implementador-backend` y `implementador-frontend`, pasa los revisores, actualiza el
+backlog de ambos repos y hace un commit por repo. Pregunta al usuario solo lo que no está decidido y
+pide permiso antes del push.
+
 ## Skills del proyecto
 - `spring-boot-capas`: cómo escribir controller, service, repository, entidades y DTOs.
 - `api-rest`: rutas, roles, códigos HTTP y formato de errores.
