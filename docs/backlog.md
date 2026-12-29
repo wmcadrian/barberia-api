@@ -40,15 +40,23 @@ Como desarrollador, quiero las migraciones iniciales de la base de datos, para t
 - [x] Restricción EXCLUDE para citas activas del mismo barbero
 - [x] Datos semilla: sede, servicios y barberos de ejemplo
 
-### F1-03 · Iniciar sesión · A13 · M · En curso
+### F1-03 · Iniciar sesión · A13 · M · Hecho
 Como usuario, quiero iniciar sesión con email y contraseña, para entrar a mi parte del sistema.
 - [x] Contraseñas con BCrypt
-- [ ] JWT de vida corta con refresh token — *hoy: access token de 8 h sin refresh. Falta: access token corto (ej. 15 min) + refresh token rotativo guardado como hash, endpoint de renovación y cierre de sesión*
-- [ ] Límite de intentos de login
+- [x] JWT de vida corta con refresh token — *access token de 15 min; refresh token rotativo en cookie httpOnly, guardado como hash, con detección de reutilización; renovación y cierre de sesión*
+- [x] Límite de intentos de login — *por correo+IP, por correo y por IP (IPv6 agrupada por /64); 429 con `Retry-After`*
 - [x] Mensaje de error genérico (no revela si el email existe)
-- [ ] Frontend: pantallas de login y registro, sesión, interceptor y guards
+- [x] Frontend: pantallas de login y registro, sesión, interceptor y guards
 
-Hecho en backend: `POST /api/publico/auth/login`, `POST /api/publico/auth/registro`, `GET /api/yo`.
+Endpoints: `POST /api/publico/auth/{login,registro,renovar,salir}`, `GET /api/yo`.
+
+Pendientes anotados por la auditoría de seguridad (no bloquean la historia):
+- **Bloqueo de cuentas ajenas**: con 20 fallos en 15 min contra un correo, cualquiera bloquea el login de esa cuenta. Decidir alternativa (CAPTCHA, dispositivo conocido) antes de producción.
+- **Correo sin verificar**: el registro responde 409 si el correo existe (revela cuentas) y permite ocupar un correo ajeno. Resolver junto con la verificación de correo; recién ahí unir la cuenta con la ficha de invitado del mismo correo (V3 quitó esa unión).
+- **Contadores en memoria**: se reinician en cada despliegue y exigen una sola instancia; con CGNAT móvil muchos usuarios comparten IP.
+- **Desactivar cuenta**: el access token sigue valiendo hasta 15 min.
+- **Contraseñas débiles** y fechas de nacimiento absurdas (p. ej. año 0001) se aceptan.
+- **Despliegue (F1-01)**: fijar `server.tomcat.remoteip.internal-proxies` con el rango de Railway y comprobar la IP real; front y API en un dominio propio (la cookie es `SameSite=Strict` y `*.up.railway.app` no comparte sitio); `apiUrl` de producción del front y `CORS_ORIGINS`.
 
 ### F1-04 · Usuario con varios roles · A13 · M · En curso
 Como dueño, quiero que un usuario pueda ser admin y barbero a la vez, para usar el sistema con un solo acceso.

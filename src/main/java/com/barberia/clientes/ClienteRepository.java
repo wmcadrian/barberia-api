@@ -6,5 +6,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ClienteRepository extends JpaRepository<Cliente, UUID> {
 
-    Optional<Cliente> findByEmailIgnoreCase(String email);
+    Optional<Cliente> findByUsuarioId(UUID usuarioId);
 }

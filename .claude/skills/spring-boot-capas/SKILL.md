@@ -31,7 +31,7 @@ todo dentro del paquete del módulo; no crear paquetes `controller/`, `service/`
 - `@Entity @Table(name = "...")` con nombres de columna explícitos (`@Column(name = "creado_en")`).
 - `@Id UUID id` generado en Java (`UUID.randomUUID()` en el constructor).
 - Constructor `protected` vacío para JPA + constructor público con lo obligatorio.
-- Sin setters públicos: métodos con intención (`cliente.vincularCuenta(...)`, `cita.cancelar(...)`).
+- Sin setters públicos: métodos con intención (`tokenRefresco.marcarUsado(ahora)`, `cita.cancelar(...)`).
 - Fechas y horas: `Instant` (columnas `timestamptz`), fechas sin hora: `LocalDate`.
 - Estados como `enum` con `@Enumerated(EnumType.STRING)`.
 

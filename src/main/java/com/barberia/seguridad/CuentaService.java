@@ -1,14 +1,14 @@
 package com.barberia.seguridad;
 
-import com.barberia.clientes.Cliente;
-import com.barberia.clientes.ClienteRepository;
+import com.barberia.clientes.ClienteService;
 import com.barberia.seguridad.AuthDtos.LoginRequest;
 import com.barberia.seguridad.AuthDtos.RegistroRequest;
-import com.barberia.seguridad.AuthDtos.SesionResponse;
 import com.barberia.seguridad.AuthDtos.UsuarioResponse;
+import com.barberia.seguridad.SesionService.SesionEmitida;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,68 +22,81 @@ public class CuentaService {
     static final String CREDENCIALES_INVALIDAS = "Correo o contraseña incorrectos";
 
     private final UsuarioRepository usuarios;
-    private final ClienteRepository clientes;
     private final PasswordEncoder encoder;
-    private final TokenService tokens;
+    private final SesionService sesiones;
+    private final LimiteIntentosLogin limite;
+    private final LimiteRegistros limiteRegistros;
+    private final ClienteService fichas;
     /** Para comparar contra algo aunque el correo no exista y no revelar cuáles existen por el tiempo de respuesta. */
     private final String hashFicticio;
 
-    public CuentaService(UsuarioRepository usuarios, ClienteRepository clientes,
-                         PasswordEncoder encoder, TokenService tokens) {
+    public CuentaService(UsuarioRepository usuarios, PasswordEncoder encoder,
+                         SesionService sesiones, LimiteIntentosLogin limite, LimiteRegistros limiteRegistros,
+                         ClienteService fichas) {
         this.usuarios = usuarios;
-        this.clientes = clientes;
         this.encoder = encoder;
-        this.tokens = tokens;
+        this.sesiones = sesiones;
+        this.limite = limite;
+        this.limiteRegistros = limiteRegistros;
+        this.fichas = fichas;
         this.hashFicticio = encoder.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional(readOnly = true)
-    public SesionResponse iniciarSesion(LoginRequest req) {
-        Usuario usuario = usuarios.findByEmailIgnoreCase(normalizar(req.email())).orElse(null);
+    /**
+     * Login con límite de intentos (pareja correo+IP, correo e IP). El intento se cuenta antes
+     * de BCrypt; mientras el límite está superado se responde 429 aunque la contraseña sea
+     * correcta, con el mismo mensaje exista o no el correo. Una cuenta desactivada recibe el
+     * mismo 401 genérico que una contraseña incorrecta y su intento cuenta como fallo.
+     */
+    @Transactional
+    public SesionEmitida iniciarSesion(LoginRequest req, String ip) {
+        String email = normalizar(req.email());
+        Instant reserva = limite.reservar(email, ip);
+
+        Usuario usuario = usuarios.findByEmailIgnoreCase(email).orElse(null);
         String hash = usuario != null && usuario.getHashContrasena() != null ? usuario.getHashContrasena() : hashFicticio;
         boolean coincide = encoder.matches(req.contrasena(), hash);
-        if (usuario == null || !coincide || usuario.getHashContrasena() == null) {
+        if (usuario == null || !coincide || !usuario.puedeIniciarSesion()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, CREDENCIALES_INVALIDAS);
         }
-        if (!usuario.puedeIniciarSesion()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La cuenta está desactivada");
-        }
-        return sesion(usuario);
+        limite.exito(email, ip, reserva);
+        return sesiones.iniciar(usuario);
     }
 
     /**
-     * Crea la cuenta de un cliente. Si ya reservó como invitado con ese correo,
-     * su ficha de cliente (y sus visitas) pasan a la nueva cuenta.
+     * Crea la cuenta de un cliente, con su propia ficha, y abre su sesión. Limitado por IP.
+     * Si existe una ficha de invitado con ese correo, no se toca: unirla exige verificar el
+     * correo (otra historia).
      */
     @Transactional
-    public SesionResponse registrarCliente(RegistroRequest req) {
+    public SesionEmitida registrarCliente(RegistroRequest req, String ip) {
+        limiteRegistros.reservar(ip);
         String email = normalizar(req.email());
         if (usuarios.existsByEmailIgnoreCase(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe una cuenta con ese correo");
+            throw correoRepetido();
         }
-        Usuario usuario = usuarios.save(new Usuario(email, encoder.encode(req.contrasena()), Rol.CLIENTE));
+        Usuario usuario;
+        try {
+            // Flush inmediato: si otro registro con el mismo correo ganó la carrera, el índice único lo detecta aquí.
+            usuario = usuarios.saveAndFlush(new Usuario(email, encoder.encode(req.contrasena()), Rol.CLIENTE));
+        } catch (DataIntegrityViolationException e) {
+            throw correoRepetido();
+        }
+        fichas.crearFichaDeCuenta(usuario.getId(), email, req.nombre().trim(), req.telefono(),
+                req.fechaNacimiento(), req.aceptaMarketing());
+        return sesiones.iniciar(usuario);
+    }
 
-        Cliente cliente = clientes.findByEmailIgnoreCase(email).orElseGet(() -> new Cliente(email));
-        if (cliente.getUsuarioId() != null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe una cuenta con ese correo");
-        }
-        cliente.vincularCuenta(usuario.getId(), req.nombre().trim(), req.telefono(), req.fechaNacimiento(),
-                Instant.now(), req.aceptaMarketing());
-        clientes.save(cliente);
-        return sesion(usuario);
+    private static ResponseStatusException correoRepetido() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "Ya existe una cuenta con ese correo");
     }
 
     @Transactional(readOnly = true)
     public UsuarioResponse obtener(UUID id) {
         return usuarios.findById(id)
                 .filter(Usuario::isActivo)
-                .map(UsuarioResponse::de)
+                .map(u -> UsuarioResponse.de(u, fichas.nombreDeCuenta(u.getId()).orElse(null)))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-    }
-
-    private SesionResponse sesion(Usuario usuario) {
-        TokenService.TokenEmitido token = tokens.emitir(usuario);
-        return new SesionResponse(token.valor(), token.expiraEn(), UsuarioResponse.de(usuario));
     }
 
     private static String normalizar(String email) {

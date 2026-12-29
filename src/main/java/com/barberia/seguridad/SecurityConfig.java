@@ -26,6 +26,9 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationConverter jwtConverter) throws Exception {
         http
+            // Sin token CSRF: las rutas protegidas usan Authorization: Bearer (el navegador no lo
+            // añade solo). La única cookie (refresh token) es SameSite=Strict, con ruta limitada a
+            // /api/publico/auth, y el filtro CORS rechaza (403) peticiones con un Origin no permitido.
             .csrf(csrf -> csrf.disable())
             .cors(Customizer.withDefaults())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

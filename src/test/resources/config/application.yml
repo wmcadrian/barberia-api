@@ -1,0 +1,5 @@
+# Configuración extra solo para las pruebas. Está en config/ para sumarse a
+# src/main/resources/application.yml (no reemplazarlo).
+barberia:
+  jwt:
+    secreto: secreto-solo-para-las-pruebas-0123456789-abcdef

@@ -54,9 +54,19 @@ Ver `.env.example`. `CORS_ORIGINS` debe incluir la URL del frontend (`http://loc
 
 ## Autenticación (F1-03 / F1-04)
 
-- `POST /api/publico/auth/registro`: crea la cuenta de un cliente y devuelve la sesión. Si el correo ya reservó como invitado, su ficha pasa a la cuenta.
-- `POST /api/publico/auth/login`: devuelve `{ token, expiraEn, usuario }`.
+- `POST /api/publico/auth/registro`: crea la cuenta de un cliente y devuelve la sesión. La cuenta recibe una ficha de cliente propia; si ese correo ya reservó como invitado, su ficha no se une ni se copia hasta que exista la verificación del correo.
+- `POST /api/publico/auth/login`: devuelve `{ token, expiraEn, usuario }` (access token de 15 min) y la cookie httpOnly `__Secure-refresco_sesion` (7 días, `Secure`, `Path=/api/publico/auth`, `SameSite=Strict`; en el perfil dev sin Secure se llama `refresco_sesion`). El access token lleva solo `sub` (id de usuario) y `roles`, no el correo. En 15 min se permiten como máximo 5 fallos por correo+IP, 20 por correo y 50 por IP; luego 429 con `Retry-After`. Las IPv6 cuentan por su prefijo /64.
+- `POST /api/publico/auth/registro`: máximo 10 por IP (IPv6 por /64) cada hora; luego 429.
+- `POST /api/publico/auth/renovar`: con la cookie, rota el refresh token y devuelve un access token nuevo. La sesión vence a los 30 días del login aunque se siga renovando. Reutilizar un refresh token ya rotado (fuera de un margen de 10 s) revoca todas las sesiones del usuario; uno solo revocado (por ejemplo tras salir) da 401 sin revocar nada más.
+- `POST /api/publico/auth/salir`: revoca la sesión y borra la cookie (204). El access token ya emitido sigue siendo válido hasta que vence (máximo 15 min).
 - `GET /api/yo`: datos del usuario de la sesión. Enviar `Authorization: Bearer <token>`.
+
+Variables opcionales (ver `application.yml`): `JWT_DURACION` (15m), `REFRESCO_DURACION` (7d), `REFRESCO_DURACION_MAXIMA_SESION` (30d), `REFRESCO_GRACIA` (10s), `REFRESCO_COOKIE_SEGURA` (true; false solo en el perfil dev), `LOGIN_VENTANA` (15m), `LOGIN_MAX_FALLOS_CORREO_IP` (5), `LOGIN_MAX_FALLOS_CORREO` (20), `LOGIN_MAX_FALLOS_IP` (50), `REGISTRO_MAX_POR_IP` (10), `REGISTRO_VENTANA` (1h).
+
+### Despliegue
+- `JWT_SECRET` es obligatorio (mínimo 32 caracteres): sin él, o con el secreto de desarrollo, la app no arranca fuera del perfil `dev`. Tampoco arranca fuera de `dev` con `REFRESCO_COOKIE_SEGURA=false`, ni con el perfil `dev` en Railway (si existe `RAILWAY_ENVIRONMENT`).
+- Frontend y API deben compartir dominio registrable (por ejemplo `app.<dominio>` y `api.<dominio>`): la cookie del refresh token es `SameSite=Strict` y **no** se usará `SameSite=None`. Dos subdominios de `*.up.railway.app` no sirven (es un sufijo público).
+- Tras desplegar, verificar que `request.getRemoteAddr()` da la IP real del cliente detrás del proxy de Railway (la usa el límite de intentos). Se usa `server.forward-headers-strategy: native`; si el proxy no está en los rangos internos por defecto, ajustar `server.tomcat.remoteip.internal-proxies`.
 
 Acceso por prefijo: `/api/publico/**` libre, `/api/admin/**` ADMIN, `/api/barbero/**` BARBERO o ADMIN, `/api/cliente/**` CLIENTE; el resto de `/api` pide sesión.
 

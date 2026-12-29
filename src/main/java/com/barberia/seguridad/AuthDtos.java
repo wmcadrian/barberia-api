@@ -18,24 +18,25 @@ public final class AuthDtos {
     }
 
     public record LoginRequest(
-            @NotBlank @Email String email,
-            @NotBlank String contrasena) {
+            @NotBlank @Email @Size(max = 254, message = "debe tener como máximo 254 caracteres") String email,
+            @NotBlank @Size(max = 72, message = "debe tener como máximo 72 caracteres") @MaximoBytes(72) String contrasena) {
     }
 
     public record RegistroRequest(
-            @NotBlank @Size(max = 120) String nombre,
-            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Size(max = 120, message = "debe tener como máximo 120 caracteres") String nombre,
+            @NotBlank @Email @Size(max = 254, message = "debe tener como máximo 254 caracteres") String email,
             @NotBlank @Pattern(regexp = "^9\\d{8}$", message = "debe ser un celular de 9 dígitos que empieza con 9") String telefono,
-            @NotBlank @Size(min = 8, max = 72, message = "debe tener entre 8 y 72 caracteres") String contrasena,
+            @NotBlank @Size(min = 8, max = 72, message = "debe tener entre 8 y 72 caracteres") @MaximoBytes(72) String contrasena,
             @Past LocalDate fechaNacimiento,
             @AssertTrue(message = "debes aceptar la política de privacidad") boolean aceptaPrivacidad,
             boolean aceptaMarketing) {
     }
 
-    public record UsuarioResponse(UUID id, String email, Set<Rol> roles, boolean verificado) {
+    /** {@code nombre}: el de su ficha de cliente; null si la cuenta no tiene ficha (admin o barbero, por ahora). */
+    public record UsuarioResponse(UUID id, String email, String nombre, Set<Rol> roles, boolean verificado) {
 
-        static UsuarioResponse de(Usuario u) {
-            return new UsuarioResponse(u.getId(), u.getEmail(), u.getRoles(), u.isVerificado());
+        static UsuarioResponse de(Usuario u, String nombre) {
+            return new UsuarioResponse(u.getId(), u.getEmail(), nombre, u.getRoles(), u.isVerificado());
         }
     }
 

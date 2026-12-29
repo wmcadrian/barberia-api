@@ -9,9 +9,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -29,13 +31,21 @@ public class JwtConfig {
 
     private final SecretKey clave;
 
-    public JwtConfig(@Value("${barberia.jwt.secreto}") String secreto) {
+    public JwtConfig(@Value("${barberia.jwt.secreto:}") String secreto, Environment entorno) {
+        if (secreto == null || secreto.isBlank()) {
+            throw new IllegalStateException("Falta JWT_SECRET (barberia.jwt.secreto). Configúrala con al menos 32 caracteres; "
+                    + "solo el perfil dev y las pruebas traen un valor por defecto.");
+        }
         byte[] bytes = secreto.getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) {
             throw new IllegalStateException("barberia.jwt.secreto (JWT_SECRET) debe tener al menos 32 caracteres");
         }
         if (SECRETO_DESARROLLO.equals(secreto)) {
-            log.warn("Usando el secreto JWT de desarrollo. Configura JWT_SECRET antes de desplegar.");
+            if (!entorno.matchesProfiles("dev")) {
+                throw new IllegalStateException("El secreto JWT de desarrollo solo se permite con el perfil dev. "
+                        + "Configura JWT_SECRET con un valor propio.");
+            }
+            log.warn("Usando el secreto JWT de desarrollo (perfil dev).");
         }
         this.clave = new SecretKeySpec(bytes, "HmacSHA256");
     }
@@ -47,7 +57,10 @@ public class JwtConfig {
 
     @Bean
     JwtDecoder jwtDecoder() {
-        return NimbusJwtDecoder.withSecretKey(clave).macAlgorithm(MacAlgorithm.HS256).build();
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(clave).macAlgorithm(MacAlgorithm.HS256).build();
+        // Valida exp/nbf y además que el emisor (iss) sea esta API.
+        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(TokenService.EMISOR));
+        return decoder;
     }
 
     /** El claim "roles" (ADMIN, BARBERO, CLIENTE) se convierte en ROLE_ADMIN, etc. */

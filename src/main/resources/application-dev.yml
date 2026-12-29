@@ -9,3 +9,11 @@ spring:
 logging:
   level:
     com.barberia: DEBUG
+
+barberia:
+  jwt:
+    # Solo para desarrollo local. En cualquier otro entorno JWT_SECRET es obligatorio.
+    secreto: ${JWT_SECRET:solo-para-desarrollo-cambiar-en-produccion-0123456789}
+  refresco:
+    # En http://localhost se puede trabajar sin Secure.
+    cookie-segura: ${REFRESCO_COOKIE_SEGURA:false}

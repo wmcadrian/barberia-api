@@ -10,6 +10,10 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 
+/**
+ * F1-03: access token HS256. Solo lleva {@code sub} (id de usuario) y {@code roles}: el correo no va
+ * en el token. La identidad sale siempre de {@code jwt.getSubject()}; los datos del usuario, de /api/yo.
+ */
 @Service
 public class TokenService {
 
@@ -32,7 +36,6 @@ public class TokenService {
                 .subject(usuario.getId().toString())
                 .issuedAt(ahora)
                 .expiresAt(expira)
-                .claim("email", usuario.getEmail())
                 .claim(CLAIM_ROLES, usuario.getRoles().stream().map(Enum::name).sorted().toList())
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();

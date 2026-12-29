@@ -47,22 +47,21 @@ public class Cliente {
     protected Cliente() {
     }
 
-    public Cliente(String email) {
+    /**
+     * Ficha nueva de una cuenta registrada. No toma nada de una ficha de invitado con el mismo
+     * correo: unirlas exige el correo verificado (otra historia).
+     */
+    public Cliente(UUID usuarioId, String email, String nombre, String telefono, LocalDate fechaNacimiento,
+                   Instant consentimientoPrivacidadEn, boolean consentimientoMarketing) {
         this.id = UUID.randomUUID();
-        this.email = email;
-        this.creadoEn = Instant.now();
-    }
-
-    public void vincularCuenta(UUID usuarioId, String nombre, String telefono, LocalDate fechaNacimiento,
-                               Instant consentimientoPrivacidadEn, boolean consentimientoMarketing) {
         this.usuarioId = usuarioId;
+        this.email = email;
         this.nombre = nombre;
         this.telefono = telefono;
-        if (fechaNacimiento != null) {
-            this.fechaNacimiento = fechaNacimiento;
-        }
+        this.fechaNacimiento = fechaNacimiento;
         this.consentimientoPrivacidadEn = consentimientoPrivacidadEn;
         this.consentimientoMarketing = consentimientoMarketing;
+        this.creadoEn = Instant.now();
     }
 
     public UUID getId() {
