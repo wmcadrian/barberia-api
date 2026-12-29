@@ -99,6 +99,28 @@ public class CuentaService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
     }
 
+    /**
+     * F1-06: nombre con el que el usuario aparece en la auditoría: el de su ficha de cliente o, si no
+     * tiene, una etiqueta de su rol ("Administrador", "Barbero", "Cliente"). Nunca el correo ni otro
+     * dato de contacto. (Cuando exista el módulo de barberos, se podrá usar el nombre de su ficha.)
+     */
+    @Transactional(readOnly = true)
+    public String nombreVisible(UUID usuarioId) {
+        return usuarios.findById(usuarioId)
+                .map(u -> fichas.nombreDeCuenta(u.getId()).orElseGet(() -> etiquetaDeRol(u)))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+    }
+
+    private static String etiquetaDeRol(Usuario usuario) {
+        if (usuario.getRoles().contains(Rol.ADMIN)) {
+            return "Administrador";
+        }
+        if (usuario.getRoles().contains(Rol.BARBERO)) {
+            return "Barbero";
+        }
+        return "Cliente";
+    }
+
     private static String normalizar(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }

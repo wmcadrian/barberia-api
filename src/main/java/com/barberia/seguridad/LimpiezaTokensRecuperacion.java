@@ -1,5 +1,6 @@
 package com.barberia.seguridad;
 
+import com.barberia.ZonaNegocio;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,7 +20,7 @@ public class LimpiezaTokensRecuperacion {
         this.enlaces = enlaces;
     }
 
-    @Scheduled(cron = "${barberia.recuperacion.limpieza-cron}", zone = "${barberia.zona-horaria}")
+    @Scheduled(cron = "${barberia.recuperacion.limpieza-cron}", zone = ZonaNegocio.ID)
     @Transactional
     public int limpiar() {
         int borrados = enlaces.borrarVencidos(Instant.now());

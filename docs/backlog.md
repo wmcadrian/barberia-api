@@ -82,13 +82,24 @@ Pendientes (no bloquean la historia):
 - **Base caída**: las peticiones con token dan 500 en vez de 503 (falla cerrado, no es un hueco).
 - **Textos por confirmar**: "Escribe el correo de tu cuenta y te enviaremos un enlace para crear una contraseña nueva." y "Tu contraseña se cambió. Inicia sesión con tu nueva contraseña."
 
-### F1-06 · Horario y reglas del negocio · A6 · M · Pendiente
+### F1-06 · Horario y reglas del negocio · A6 · M · Hecho
 Como admin, quiero configurar el horario y las reglas del negocio, para que la disponibilidad y los plazos sigan lo que decida la barbería.
-- [ ] Horario de apertura y feriados
-- [ ] Inicios cada 30 min, margen de 10 min, anticipación de 1 h, máximo de 30 días
-- [ ] Adelanto S/ 10, 20 min para pagar, 2 h para validar, cancelación hasta 24 h antes
-- [ ] Zona horaria America/Lima
-- [ ] Cada cambio queda en la auditoría
+- [x] Horario de apertura y feriados — *un tramo por día o cerrado; feriados de día completo*
+- [x] Inicios cada 30 min, margen de 10 min, anticipación de 1 h, máximo de 30 días — *valores por defecto, editables por el admin*
+- [x] Adelanto S/ 10, 20 min para pagar, 2 h para validar, cancelación hasta 24 h antes — *ídem*
+- [x] Zona horaria America/Lima — *fija (`ZonaNegocio`), solo lectura*
+- [x] Cada cambio queda en la auditoría — *servicio mínimo de auditoría (solo `ValorAuditable`, tabla de solo inserción); F1-07 añade retención y pantalla*
+
+Endpoints: `/api/admin/configuracion/{reglas,horario,feriados}` y `GET /api/publico/configuracion`. Pantalla: `/admin/configuracion` (solo ADMIN).
+Límites de las reglas aprobados por el usuario (en la API y en CHECK de V6): intervalo 5/10/15/20/30/60/120 min, margen 0–60, anticipación 0–1440 min, 1–365 días, adelanto S/ 0–500, pagar 5–120 min, validar 1–48 h, cancelar 0–168 h, tolerancia 0–60 min, 1–10 citas activas.
+
+Pendientes y decisiones para después:
+- **Choques con citas (fase 2)**: decidido por el usuario — crear un feriado o cerrar/acortar un día con citas activas se **rechaza con aviso** mostrando las citas afectadas.
+- **Reglas combinadas**: no se valida que, p. ej., pagar + validar quepan en la anticipación; lo resuelven las historias de reserva y pago.
+- **Invitados en la auditoría**: el nombre del actor invitado debe salir de la cita guardada, nunca de la petición.
+- **Producción**: en una base nueva la sede arranca sin horario (todo cerrado) hasta que el admin lo configure.
+- **Frontend**: el paquete inicial supera por 1.47 kB el presupuesto de 500 kB (aviso del build, no error); decidir si se ajusta el presupuesto o se optimiza. Las horas usan el selector nativo (puede no verse en 12 h como el prototipo); la lista de feriados no tiene paginación.
+- **Textos por confirmar**: etiquetas de las reglas, avisos ("Reglas guardadas.", "Feriado borrado.", …), diálogos de borrar feriado y de cambios sin guardar.
 
 ### F1-07 · Auditoría · A15 · M · Pendiente
 Como admin, quiero un registro de auditoría, para saber quién cambió qué y cuándo.

@@ -7,7 +7,8 @@
 
 INSERT INTO sede (id, nombre, direccion, telefono)
 VALUES ('00000000-0000-0000-0000-000000000001', 'Barbería', 'Dirección de ejemplo', '015550123')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET direccion = EXCLUDED.direccion, telefono = EXCLUDED.telefono
+WHERE sede.direccion IS NULL;  -- V6 ya crea la sede (sin dirección)
 
 -- Horario de apertura: lunes a viernes 9:00-20:00, sábado 9:00-16:00
 INSERT INTO horario_apertura (sede_id, dia_semana, abre, cierra)

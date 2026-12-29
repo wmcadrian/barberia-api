@@ -1,5 +1,6 @@
 package com.barberia.seguridad;
 
+import com.barberia.ZonaNegocio;
 import java.time.Duration;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -24,7 +25,7 @@ public class LimpiezaTokensRefresco {
         this.retencionRevocados = retencionRevocados;
     }
 
-    @Scheduled(cron = "${barberia.refresco.limpieza-cron}", zone = "${barberia.zona-horaria}")
+    @Scheduled(cron = "${barberia.refresco.limpieza-cron}", zone = ZonaNegocio.ID)
     @Transactional
     public int limpiar() {
         Instant ahora = Instant.now();

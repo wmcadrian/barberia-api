@@ -3,6 +3,7 @@ package com.barberia;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
@@ -13,6 +14,7 @@ import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -52,6 +54,24 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex, HttpHeaders headers,
                                                                   HttpStatusCode status, WebRequest request) {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(status, CUERPO_INVALIDO);
+        return handleExceptionInternal(ex, problema, headers, status, request);
+    }
+
+    /**
+     * Un parámetro de la ruta o de la consulta con un tipo incorrecto (p. ej. un id que no es UUID o
+     * una fecha mal escrita): 400 con el nombre del parámetro (sale del código, no de la petición),
+     * sin repetir el valor enviado ni nombres de clases.
+     */
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException ex, HttpHeaders headers,
+                                                        HttpStatusCode status, WebRequest request) {
+        String nombre = ex instanceof MethodArgumentTypeMismatchException m ? m.getName() : ex.getPropertyName();
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(status, nombre == null
+                ? "Un parámetro " + TIPO_INCORRECTO
+                : "El parámetro '" + nombre + "' " + TIPO_INCORRECTO);
+        if (nombre != null) {
+            problema.setProperty("errores", List.of(new ErrorCampo(nombre, TIPO_INCORRECTO)));
+        }
         return handleExceptionInternal(ex, problema, headers, status, request);
     }
 

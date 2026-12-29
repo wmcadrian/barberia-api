@@ -32,7 +32,6 @@ management:
         include: health,info
 
 barberia:
-  zona-horaria: America/Lima
   cors:
     origenes-permitidos: ${CORS_ORIGINS:http://localhost:4200}
   jwt:
