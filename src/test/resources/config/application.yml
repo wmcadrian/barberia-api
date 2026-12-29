@@ -3,3 +3,9 @@
 barberia:
   jwt:
     secreto: secreto-solo-para-las-pruebas-0123456789-abcdef
+  frontend:
+    url: https://app.barberia.test
+  recuperacion:
+    # Todas las pruebas comparten el contador global por minuto: alto para que no se crucen.
+    # El límite global se prueba aparte con su propio contador (LimiteRecuperacionTest).
+    max-encoladas-por-minuto: 100000

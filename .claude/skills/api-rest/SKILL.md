@@ -38,10 +38,11 @@ Formato Problem Details (`spring.mvc.problemdetails.enabled: true`):
 ```
 El `detail` va en español y es lo que muestra el frontend.
 
-- 429 por demasiados intentos (login, registro): lleva la cabecera `Retry-After` (segundos) y un `detail` en español.
+- 429 por demasiados intentos (login, registro, recuperar contraseña por IP, restablecer): lleva la cabecera `Retry-After` (segundos) y un `detail` en español. Excepción: un límite que revelaría algo de una cuenta o de un correo (p. ej. recuperar contraseña por correo) no da 429, sino la misma respuesta de éxito sin hacer nada.
 
 ## Autenticación
-`Authorization: Bearer <token>`. El access token (HS256, 15 min) lleva solo `sub` = id de usuario y `roles`
+`Authorization: Bearer <token>`. El access token (HS256, 15 min) lleva solo `sub` = id de usuario, `roles` y `vc`
+(versión de credenciales: si no coincide con `usuario.version_credenciales`, 401; ver `VersionCredenciales`)
 (no lleva el correo).
 
 **Identidad**: el usuario actual y todo filtro de datos salen de `jwt.getSubject()`. La ficha del cliente
@@ -52,9 +53,26 @@ Endpoints (`/api/publico/auth/**`):
   `"Correo o contraseña incorrectos"` (no revela si la cuenta existe). 429 con `Retry-After`.
 - `POST registro` → 201, mismo cuerpo y cookie. 409 si el correo existe. 429 con `Retry-After`.
 - `POST renovar` (sin cuerpo, usa la cookie) → 200 `{ token, expiraEn, usuario }` y rota la cookie.
-  401 `"Tu sesión expiró. Inicia sesión de nuevo."` si falta, venció o fue revocada.
+  401 `"Tu sesión expiró. Inicia sesión de nuevo."` si falta, venció, fue revocada o es de antes de restablecer la contraseña.
   Reusar un token ya rotado (fuera de 10 s de gracia) revoca todas las sesiones del usuario.
 - `POST salir` (usa la cookie) → 204 siempre; revoca la sesión y borra la cookie.
+- `POST recuperar-contrasena` `{ email }` → 202 `{ mensaje }` **siempre igual**, exista o no la cuenta
+  (el trabajo se hace en segundo plano para no revelarlo ni por el tiempo). 400 si el correo no es válido.
+  429 con `Retry-After` solo por IP (10 cada hora). Por correo (3 cada hora, 2 min entre una y otra) y en total
+  (30 por minuto, `max-encoladas-por-minuto`) se responde el mismo 202 sin enviar nada.
+- `POST restablecer-contrasena` `{ token, contrasena }` → 204, borra la cookie y cierra al momento todas las sesiones
+  (revoca los refresh tokens y sube `version_credenciales`: los access tokens previos dan 401 ya y ningún refresh
+  token anterior renueva; reinicia los fallos de login del correo)
+  (no inicia sesión). 400 genérico `"El enlace para restablecer la contraseña no es válido o ya venció.
+  Solicita uno nuevo."` si el token no existe, venció, se usó o fue invalidado. 429 (10 por IP cada hora).
+  Enlace del correo: `<FRONTEND_URL>/restablecer-contrasena#token=<token>` (30 min, un solo uso).
+  `FRONTEND_URL` y `CORS_ORIGINS` deben tener el mismo origen; el hosting del frontend necesita fallback de SPA
+  y conviene `Referrer-Policy: no-referrer` y CSP.
+
+Enlaces por correo con token de un solo uso: token de `TokenOpaco` (256 bits), en la base solo su SHA-256,
+y la URL base del frontend sale de `barberia.frontend.url` (`FRONTEND_URL`). Los correos se mandan por la
+interfaz `correos.EnvioCorreos`; nunca se escribe su texto en logs fuera del perfil dev (`CORREOS_LOG_CONTENIDO`), y si
+falla un envío solo se registra el tipo de correo y la clase de la excepción (ni mensaje ni destinatario).
 
 Cookie de refresco: nombre `__Secure-refresco_sesion` (en dev sin Secure: `refresco_sesion`), `HttpOnly`,
 `Secure`, `SameSite=Strict`, `Path=/api/publico/auth`. El valor nunca va en el JSON; el frontend la manda

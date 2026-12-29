@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -56,10 +57,12 @@ public class JwtConfig {
     }
 
     @Bean
-    JwtDecoder jwtDecoder() {
+    JwtDecoder jwtDecoder(VersionCredenciales versionCredenciales) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(clave).macAlgorithm(MacAlgorithm.HS256).build();
-        // Valida exp/nbf y además que el emisor (iss) sea esta API.
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(TokenService.EMISOR));
+        // Valida exp/nbf, que el emisor (iss) sea esta API y (F1-05) que el token no sea de antes
+        // del último cambio de contraseña.
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(TokenService.EMISOR), versionCredenciales));
         return decoder;
     }
 

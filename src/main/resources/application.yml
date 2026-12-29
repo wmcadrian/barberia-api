@@ -40,6 +40,9 @@ barberia:
     secreto: ${JWT_SECRET:}
     # Vida del access token (va en el JSON y en la cabecera Authorization).
     duracion: ${JWT_DURACION:15m}
+    # F1-05: cuánto se guarda en memoria la versión de credenciales de cada usuario para validar
+    # los access tokens (máximo 1m). Restablecer la contraseña la invalida al momento.
+    cache-version-credenciales: ${JWT_CACHE_VERSION_CREDENCIALES:30s}
   refresco:
     # Vida de cada refresh token (cookie httpOnly); cada rotación emite uno nuevo.
     duracion: ${REFRESCO_DURACION:7d}
@@ -63,3 +66,24 @@ barberia:
     # Límite de registros por IP.
     max-por-ip: ${REGISTRO_MAX_POR_IP:10}
     ventana: ${REGISTRO_VENTANA:1h}
+  frontend:
+    # Obligatorio fuera de dev/pruebas: FRONTEND_URL (https, sin "/" final), p. ej. https://app.midominio.pe.
+    # Se usa para los enlaces de los correos (F1-05: <FRONTEND_URL>/restablecer-contrasena#token=...).
+    url: ${FRONTEND_URL:}
+  recuperacion:
+    # F1-05: límites para pedir enlaces de recuperación y para usarlos (ventana deslizante).
+    ventana: ${RECUPERACION_VENTANA:1h}
+    # Por correo (desde cualquier IP): si se supera, el mismo 202 pero sin enviar nada (no 429).
+    max-solicitudes-correo: ${RECUPERACION_MAX_SOLICITUDES_CORREO:3}
+    espera-minima-correo: ${RECUPERACION_ESPERA_MINIMA_CORREO:2m}
+    # Por IP (con cualquier correo): si se supera, 429 con Retry-After.
+    max-solicitudes-ip: ${RECUPERACION_MAX_SOLICITUDES_IP:10}
+    # Total de enlaces encolados por minuto (todas las IPs): si se supera, el mismo 202 sin enviar nada y un aviso en el log.
+    max-encoladas-por-minuto: ${RECUPERACION_MAX_ENCOLADAS_POR_MINUTO:30}
+    max-restablecer-ip: ${RECUPERACION_MAX_RESTABLECER_IP:10}
+    # Limpieza diaria de los enlaces vencidos (hora de Lima).
+    limpieza-cron: ${RECUPERACION_LIMPIEZA_CRON:0 40 4 * * *}
+  correos:
+    # Hasta F1-09 los correos NO se envían. Con true (CORREOS_LOG_CONTENIDO=true) se escribe su contenido completo en el log
+    # (solo se permite con el perfil dev, porque lleva enlaces de un solo uso).
+    log-contenido: ${CORREOS_LOG_CONTENIDO:false}

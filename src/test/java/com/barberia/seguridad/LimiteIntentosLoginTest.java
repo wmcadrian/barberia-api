@@ -3,11 +3,8 @@ package com.barberia.seguridad;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -21,6 +18,30 @@ class LimiteIntentosLoginTest {
 
     private final RelojManual reloj = new RelojManual(Instant.parse("2026-12-04T15:00:00Z"));
     private final LimiteIntentosLogin limite = new LimiteIntentosLogin(5, 20, 50, Duration.ofMinutes(15), reloj);
+
+    @Test
+    void reiniciarElCorreoBorraSusFallosPeroNoLosDeLaIp() {
+        for (int i = 0; i < 5; i++) {
+            limite.reservar("a@b.pe", "1.1.1.1");
+        }
+        for (int i = 0; i < 15; i++) {
+            limite.reservar("a@b.pe", "10.0.0." + i);
+        }
+        for (int i = 0; i < 45; i++) {
+            limite.reservar("otro" + i + "@b.pe", "2.2.2.2");
+        }
+        assertThatThrownBy(() -> limite.reservar("a@b.pe", "1.1.1.1")).isInstanceOf(DemasiadosIntentosException.class);
+
+        limite.reiniciarCorreo("a@b.pe");
+
+        // Pareja y correo reiniciados
+        limite.reservar("a@b.pe", "1.1.1.1");
+        // La IP 2.2.2.2 conserva sus 45 fallos: 5 más y se bloquea
+        for (int i = 0; i < 5; i++) {
+            limite.reservar("x" + i + "@b.pe", "2.2.2.2");
+        }
+        assertThatThrownBy(() -> limite.reservar("y@b.pe", "2.2.2.2")).isInstanceOf(DemasiadosIntentosException.class);
+    }
 
     @Test
     void elBloqueoDuraHastaQueVenceLaVentana() {
@@ -148,33 +169,5 @@ class LimiteIntentosLoginTest {
         registros.reservar("2.2.2.2");
         reloj.avanzar(Duration.ofHours(1));
         registros.reservar("1.1.1.1");
-    }
-
-    private static final class RelojManual extends Clock {
-
-        private volatile Instant ahora;
-
-        RelojManual(Instant inicio) {
-            this.ahora = inicio;
-        }
-
-        void avanzar(Duration d) {
-            ahora = ahora.plus(d);
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return ahora;
-        }
     }
 }

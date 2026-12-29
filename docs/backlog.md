@@ -65,11 +65,22 @@ Como dueño, quiero que un usuario pueda ser admin y barbero a la vez, para usar
 - [x] Cada endpoint verifica el rol (por prefijo de ruta)
 - [ ] Prueba: un barbero no puede ver citas de otro barbero — *se escribe cuando existan los endpoints de citas (F2-09)*
 
-### F1-05 · Recuperar contraseña · A13 · S · Pendiente
+### F1-05 · Recuperar contraseña · A13 · S · Hecho
 Como usuario, quiero recuperar mi contraseña por email, para volver a entrar si la olvido.
-- [ ] Enlace de un solo uso, válido 30 minutos
-- [ ] El mismo flujo para clientes, barberos y admins
-- [ ] El mensaje no revela si el email existe
+- [x] Enlace de un solo uso, válido 30 minutos — *token en el fragmento `#token=`, guardado como hash; pedir otro invalida el anterior*
+- [x] El mismo flujo para clientes, barberos y admins
+- [x] El mensaje no revela si el email existe — *202 idéntico (también al superar el límite por correo); la búsqueda y el envío van en segundo plano*
+
+Endpoints: `POST /api/publico/auth/recuperar-contrasena` y `/restablecer-contrasena`. Pantallas: `/cuenta/recuperar-contrasena` y `/restablecer-contrasena`.
+Al restablecer se cierran todas las sesiones al momento (versión de credenciales en el JWT y en los refresh tokens) y se vuelve al login.
+
+Pendientes (no bloquean la historia):
+- **Envío real del correo**: hoy el correo solo se escribe en el log en `dev`; en producción no se envía nada hasta F1-09 (Brevo). Al hacer F1-09, no registrar mensajes de excepción del cliente HTTP (pueden llevar el destinatario).
+- **Despliegue (F1-01)**: `FRONTEND_URL` (https, obligatoria fuera de dev) con el mismo origen que `CORS_ORIGINS`; añadirla a `.env.example`. El hosting del frontend necesita fallback de SPA y conviene `Referrer-Policy: no-referrer` y CSP.
+- **Abuso de los límites** (auditoría, Bajo): con muchas IP se puede agotar el cupo global de 30 solicitudes/min o adelantarse con 3 solicitudes al correo de una víctima; añadir alerta/métrica sobre los descartes.
+- **Una sola instancia**: la caché de versión de credenciales (30 s) y los límites viven en memoria; fijar 1 réplica en Railway o pasar a estado compartido.
+- **Base caída**: las peticiones con token dan 500 en vez de 503 (falla cerrado, no es un hueco).
+- **Textos por confirmar**: "Escribe el correo de tu cuenta y te enviaremos un enlace para crear una contraseña nueva." y "Tu contraseña se cambió. Inicia sesión con tu nueva contraseña."
 
 ### F1-06 · Horario y reglas del negocio · A6 · M · Pendiente
 Como admin, quiero configurar el horario y las reglas del negocio, para que la disponibilidad y los plazos sigan lo que decida la barbería.

@@ -82,6 +82,17 @@ public class LimiteIntentosLogin {
         porIp.quitar(ip, reserva);
     }
 
+    /**
+     * F1-05: la contraseña se restableció con el enlace del correo. Reinicia los fallos de ese
+     * correo (y de sus parejas correo+IP) para que el dueño pueda entrar con la nueva; los
+     * contadores por IP se conservan.
+     */
+    public synchronized void reiniciarCorreo(String email) {
+        porCorreo.borrar(email);
+        String prefijo = email + "|";
+        porPareja.borrarSi(clave -> clave.startsWith(prefijo));
+    }
+
     private static String pareja(String email, String ip) {
         return email + "|" + ip;
     }

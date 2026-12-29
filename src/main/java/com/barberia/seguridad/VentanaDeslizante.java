@@ -6,6 +6,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Contador de eventos por clave en una ventana deslizante: como máximo {@code max} eventos
@@ -66,6 +67,10 @@ final class VentanaDeslizante {
 
     void borrar(String clave) {
         eventos.remove(clave);
+    }
+
+    void borrarSi(Predicate<String> condicion) {
+        eventos.keySet().removeIf(condicion);
     }
 
     /** Evita que el mapa crezca sin límite con claves que ya no tienen eventos recientes. */

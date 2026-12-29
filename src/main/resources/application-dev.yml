@@ -17,3 +17,8 @@ barberia:
   refresco:
     # En http://localhost se puede trabajar sin Secure.
     cookie-segura: ${REFRESCO_COOKIE_SEGURA:false}
+  frontend:
+    url: ${FRONTEND_URL:http://localhost:4200}
+  correos:
+    # Sin proveedor de correo (hasta F1-09): el correo completo, con su enlace, sale en el log.
+    log-contenido: ${CORREOS_LOG_CONTENIDO:true}

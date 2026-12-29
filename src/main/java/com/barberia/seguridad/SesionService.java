@@ -3,14 +3,8 @@ package com.barberia.seguridad;
 import com.barberia.clientes.ClienteService;
 import com.barberia.seguridad.AuthDtos.SesionResponse;
 import com.barberia.seguridad.AuthDtos.UsuarioResponse;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,12 +24,13 @@ import org.springframework.transaction.annotation.Transactional;
  *   y se borra la cookie: no indica robo y no se revoca nada más.
  * - Si llega un token usado por rotación hace menos que el periodo de gracia (dos renovaciones
  *   casi simultáneas), solo se responde 401, sin revocar ni borrar la cookie.
+ * - F1-05: cada refresh token guarda la versión de credenciales del usuario; si la contraseña
+ *   se restableció después de crearlo, ya no renueva (401 y se borra la cookie).
  */
 @Service
 public class SesionService {
 
     private static final Logger log = LoggerFactory.getLogger(SesionService.class);
-    private static final SecureRandom ALEATORIO = new SecureRandom();
 
     private final TokenRefrescoRepository refrescos;
     private final UsuarioRepository usuarios;
@@ -97,7 +92,10 @@ public class SesionService {
         Usuario usuario = usuarios.findById(actual.getUsuarioId())
                 .filter(Usuario::puedeIniciarSesion)
                 .orElse(null);
-        if (usuario == null) {
+        if (usuario == null || actual.deOtraVersionDeCredenciales(usuario.getVersionCredenciales())) {
+            // Cuenta desactivada o contraseña restablecida después de crear este token (F1-05).
+            // Cubre también la carrera con restablecer: un token emitido por un login o una
+            // renovación simultáneos lleva la versión anterior y aquí deja de servir.
             refrescos.revocarFamilia(actual.getFamilia(), ahora);
             throw new SesionInvalidaException();
         }
@@ -115,10 +113,17 @@ public class SesionService {
                 .ifPresent(t -> refrescos.revocarFamilia(t.getFamilia(), Instant.now()));
     }
 
+    /** Revoca todas las sesiones del usuario (p. ej. al restablecer la contraseña, F1-05). */
+    @Transactional
+    public int revocarTodas(UUID usuarioId) {
+        return refrescos.revocarDelUsuario(usuarioId, Instant.now());
+    }
+
     private SesionEmitida emitir(Usuario usuario, UUID familia, Instant ahora, Instant sesionVenceEn) {
         String valor = generarValor();
         TokenRefresco nuevo = refrescos.save(
-                new TokenRefresco(usuario.getId(), familia, hash(valor), ahora, duracionRefresco, sesionVenceEn));
+                new TokenRefresco(usuario.getId(), usuario.getVersionCredenciales(), familia, hash(valor), ahora,
+                        duracionRefresco, sesionVenceEn));
         TokenService.TokenEmitido acceso = tokens.emitir(usuario);
         String nombre = fichas.nombreDeCuenta(usuario.getId()).orElse(null);
         SesionResponse respuesta = new SesionResponse(acceso.valor(), acceso.expiraEn(), UsuarioResponse.de(usuario, nombre));
@@ -126,18 +131,11 @@ public class SesionService {
     }
 
     private static String generarValor() {
-        byte[] bytes = new byte[32];
-        ALEATORIO.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return TokenOpaco.generar();
     }
 
     static String hash(String valor) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(valor.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 no disponible", e);
-        }
+        return TokenOpaco.hash(valor);
     }
 
     /** Lo que devuelve login, registro y renovación: el JSON y el refresh token para la cookie. */

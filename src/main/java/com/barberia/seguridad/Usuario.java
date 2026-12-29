@@ -40,6 +40,10 @@ public class Usuario {
     @Column(name = "creado_en", nullable = false, updatable = false)
     private Instant creadoEn;
 
+    /** F1-05: sube en 1 al restablecer la contraseña; invalida los access y refresh tokens anteriores. */
+    @Column(name = "version_credenciales", nullable = false)
+    private int versionCredenciales;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "usuario_rol", joinColumns = @JoinColumn(name = "usuario_id"))
     @Column(name = "rol", nullable = false, length = 20)
@@ -59,6 +63,22 @@ public class Usuario {
 
     public boolean puedeIniciarSesion() {
         return activo && hashContrasena != null;
+    }
+
+    /**
+     * F1-05: guarda el hash BCrypt de la nueva contraseña y sube la versión de credenciales,
+     * con lo que dejan de valer todos los tokens (access y refresh) emitidos antes.
+     */
+    public void cambiarContrasena(String nuevoHash) {
+        if (nuevoHash == null || nuevoHash.isBlank()) {
+            throw new IllegalArgumentException("El hash de la contraseña es obligatorio");
+        }
+        this.hashContrasena = nuevoHash;
+        this.versionCredenciales++;
+    }
+
+    public int getVersionCredenciales() {
+        return versionCredenciales;
     }
 
     public UUID getId() {

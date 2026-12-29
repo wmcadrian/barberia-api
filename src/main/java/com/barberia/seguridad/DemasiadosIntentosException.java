@@ -10,6 +10,8 @@ public class DemasiadosIntentosException extends ErrorResponseException {
 
     static final String MENSAJE_LOGIN = "Demasiados intentos de inicio de sesión. Espera unos minutos e inténtalo de nuevo.";
     static final String MENSAJE_REGISTRO = "Demasiados registros desde tu conexión. Inténtalo de nuevo más tarde.";
+    static final String MENSAJE_RECUPERACION = "Demasiadas solicitudes para recuperar la contraseña. Inténtalo de nuevo más tarde.";
+    static final String MENSAJE_RESTABLECER = "Demasiados intentos de cambiar la contraseña desde tu conexión. Inténtalo de nuevo más tarde.";
 
     public DemasiadosIntentosException(String mensaje, Duration espera) {
         super(HttpStatus.TOO_MANY_REQUESTS);

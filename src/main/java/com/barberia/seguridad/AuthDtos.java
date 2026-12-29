@@ -42,4 +42,19 @@ public final class AuthDtos {
 
     public record SesionResponse(String token, Instant expiraEn, UsuarioResponse usuario) {
     }
+
+    /** F1-05: pedir un enlace para restablecer la contraseña. */
+    public record SolicitarRecuperacionRequest(
+            @NotBlank @Email @Size(max = 254, message = "debe tener como máximo 254 caracteres") String email) {
+    }
+
+    /** F1-05: nueva contraseña con las mismas reglas que el registro. */
+    public record RestablecerContrasenaRequest(
+            @NotBlank @Size(max = 100, message = "debe tener como máximo 100 caracteres") String token,
+            @NotBlank @Size(min = 8, max = 72, message = "debe tener entre 8 y 72 caracteres") @MaximoBytes(72) String contrasena) {
+    }
+
+    /** Respuesta con solo un mensaje para mostrar al usuario. */
+    public record MensajeResponse(String mensaje) {
+    }
 }

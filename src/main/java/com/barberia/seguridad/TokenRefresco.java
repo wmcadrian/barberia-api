@@ -41,6 +41,10 @@ public class TokenRefresco {
     @Column(name = "sesion_vence_en", nullable = false, updatable = false)
     private Instant sesionVenceEn;
 
+    /** Versión de credenciales del usuario al crearse (F1-05): si ya no coincide, no renueva. */
+    @Column(name = "version_credenciales", nullable = false, updatable = false)
+    private int versionCredenciales;
+
     @Column(name = "usado_en")
     private Instant usadoEn;
 
@@ -51,10 +55,11 @@ public class TokenRefresco {
     }
 
     /** El token vence en {@code duracion}, pero nunca después del vencimiento absoluto de la sesión. */
-    public TokenRefresco(UUID usuarioId, UUID familia, String hash, Instant creadoEn, Duration duracion,
-                         Instant sesionVenceEn) {
+    public TokenRefresco(UUID usuarioId, int versionCredenciales, UUID familia, String hash, Instant creadoEn,
+                         Duration duracion, Instant sesionVenceEn) {
         this.id = UUID.randomUUID();
         this.usuarioId = usuarioId;
+        this.versionCredenciales = versionCredenciales;
         this.familia = familia;
         this.hash = hash;
         this.creadoEn = creadoEn;
@@ -74,6 +79,11 @@ public class TokenRefresco {
     /** Usado por rotación (no revocado) hace menos de {@code gracia}: probablemente una renovación simultánea. */
     public boolean usadoDentroDeLaGracia(Instant ahora, Duration gracia) {
         return usadoEn != null && revocadoEn == null && usadoEn.plus(gracia).isAfter(ahora);
+    }
+
+    /** Creado antes de un cambio de contraseña del usuario (F1-05). */
+    public boolean deOtraVersionDeCredenciales(int versionActual) {
+        return versionCredenciales != versionActual;
     }
 
     public boolean vencio(Instant ahora) {
