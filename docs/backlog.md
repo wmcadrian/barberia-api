@@ -134,11 +134,17 @@ Como sistema, quiero guardar imágenes fuera de la base de datos, para manejar Q
 - [ ] Valida tipo de archivo y tamaño máximo
 - [ ] Las capturas de pago se borran 30 días después de la cita
 
-### F1-11 · Componentes base en Angular · Técnico · M · Pendiente
+### F1-11 · Componentes base en Angular · Técnico · M · Hecho
 Como desarrollador, quiero los componentes base en Angular, para construir todas las pantallas con el mismo diseño.
-- [ ] Botón, campo, tarjeta, horario, hoja modal y etiqueta de estado (sobre Angular Material)
-- [ ] Colores y tipografía del prototipo (tema oscuro "Oscuro clásico")
-- [ ] Usable desde 360 px de ancho
+- [x] Botón, campo, tarjeta, horario, hoja modal y etiqueta de estado (sobre Angular Material) — *en `src/app/shared` de `barberia-web`; el horario usa botones de opción nativos con los tokens del tema*
+- [x] Colores y tipografía del prototipo (tema oscuro "Oscuro clásico") — *Playfair Display e Inter autoalojadas; por decisión del usuario se ajustaron tres tonos para cumplir WCAG AA: texto del botón de peligro, etiqueta de peligro y borde de los campos*
+- [x] Usable desde 360 px de ancho — *comprobado en Chrome a 360 px en todas las pantallas actuales, sin prueba automática*
+
+Las pantallas de cuenta, inicio y admin ya usan las piezas. Cómo usarlas: skill `ui-angular-material` de `barberia-web`.
+
+Pendientes (no bloquean la historia):
+- **Sin probar**: AXE, lector de pantalla, Safari, Firefox y un celular real.
+- **Calendario**: los nombres accesibles de sus botones siguen en inglés ("Open calendar", "Previous month"); ya era así antes de esta historia.
 
 ---
 
