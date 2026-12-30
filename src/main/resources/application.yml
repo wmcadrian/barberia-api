@@ -15,6 +15,10 @@ spring:
           time_zone: UTC
   flyway:
     locations: classpath:db/migration
+    # Producción: las migraciones con un rol dueño (FLYWAY_USER) y la API con un rol de permisos
+    # mínimos (DB_USER). Ver README, "Roles de base de datos en producción". Sin ellas, las de la API.
+    user: ${FLYWAY_USER:${DB_USER:barberia}}
+    password: ${FLYWAY_PASSWORD:${DB_PASSWORD:barberia}}
   mvc:
     problemdetails:
       enabled: true
@@ -82,6 +86,9 @@ barberia:
     max-restablecer-ip: ${RECUPERACION_MAX_RESTABLECER_IP:10}
     # Limpieza diaria de los enlaces vencidos (hora de Lima).
     limpieza-cron: ${RECUPERACION_LIMPIEZA_CRON:0 40 4 * * *}
+  auditoria:
+    # F1-07: purga diaria de los registros de auditoría de más de 12 meses (hora de Lima).
+    purga-cron: ${AUDITORIA_PURGA_CRON:0 50 4 * * *}
   correos:
     # Hasta F1-09 los correos NO se envían. Con true (CORREOS_LOG_CONTENIDO=true) se escribe su contenido completo en el log
     # (solo se permite con el perfil dev, porque lleva enlaces de un solo uso).

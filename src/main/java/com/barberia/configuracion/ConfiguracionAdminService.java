@@ -3,6 +3,7 @@ package com.barberia.configuracion;
 import com.barberia.auditoria.AccionAuditoria;
 import com.barberia.auditoria.Actor;
 import com.barberia.auditoria.AuditoriaService;
+import com.barberia.auditoria.EntidadAuditada;
 import com.barberia.configuracion.ConfiguracionDtos.DiaHorario;
 import com.barberia.configuracion.ConfiguracionDtos.FeriadoRequest;
 import com.barberia.configuracion.ConfiguracionDtos.FeriadoResponse;
@@ -38,9 +39,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ConfiguracionAdminService {
 
-    static final String ENTIDAD_REGLAS = "REGLAS_NEGOCIO";
-    static final String ENTIDAD_HORARIO = "HORARIO_APERTURA";
-    static final String ENTIDAD_FERIADO = "FERIADO";
+    static final String ENTIDAD_REGLAS = EntidadAuditada.REGLAS_NEGOCIO.name();
+    static final String ENTIDAD_HORARIO = EntidadAuditada.HORARIO_APERTURA.name();
+    static final String ENTIDAD_FERIADO = EntidadAuditada.FERIADO.name();
     /** Un feriado se puede registrar hasta 2 años adelante (evita errores de tipeo en el año). */
     static final int MAX_ANIOS_FERIADO = 2;
     /** La lista de feriados del admin mira como mucho 1 año hacia atrás. */

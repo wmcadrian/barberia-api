@@ -98,15 +98,22 @@ Pendientes y decisiones para después:
 - **Reglas combinadas**: no se valida que, p. ej., pagar + validar quepan en la anticipación; lo resuelven las historias de reserva y pago.
 - **Invitados en la auditoría**: el nombre del actor invitado debe salir de la cita guardada, nunca de la petición.
 - **Producción**: en una base nueva la sede arranca sin horario (todo cerrado) hasta que el admin lo configure.
-- **Frontend**: el paquete inicial supera por 1.47 kB el presupuesto de 500 kB (aviso del build, no error); decidir si se ajusta el presupuesto o se optimiza. Las horas usan el selector nativo (puede no verse en 12 h como el prototipo); la lista de feriados no tiene paginación.
+- **Frontend**: las horas usan el selector nativo (puede no verse en 12 h como el prototipo); la lista de feriados no tiene paginación. (El aviso de presupuesto del paquete inicial se subió a 550 kB en F1-07, por decisión del usuario.)
 - **Textos por confirmar**: etiquetas de las reglas, avisos ("Reglas guardadas.", "Feriado borrado.", …), diálogos de borrar feriado y de cambios sin guardar.
 
-### F1-07 · Auditoría · A15 · M · Pendiente
+### F1-07 · Auditoría · A15 · M · Hecho
 Como admin, quiero un registro de auditoría, para saber quién cambió qué y cuándo.
-- [ ] Registra acciones sobre citas, pagos, horarios, servicios y configuración
-- [ ] Guarda usuario, fecha, valor anterior y valor nuevo
-- [ ] Se conserva 12 meses
-- [ ] Pantalla de consulta en el admin
+- [x] Registra acciones sobre citas, pagos, horarios, servicios y configuración — *configuración (reglas, horario, feriados) auditada; por decisión del usuario, citas, pagos, servicios y horarios de barbero los registra cada historia (criterio "Los cambios quedan en la auditoría (F1-07)" añadido a cada una): llamar a `AuditoriaService.registrar` y añadir la entidad y sus campos a `EntidadAuditada`*
+- [x] Guarda usuario, fecha, valor anterior y valor nuevo — *la fecha la pone la base; solo tipos `ValorAuditable`, sin datos personales*
+- [x] Se conserva 12 meses — *por decisión del usuario, una tarea diaria (04:50 Lima) borra lo de más de 12 meses; el corte está fijo en la base y nada más reciente se puede borrar ni modificar*
+- [x] Pantalla de consulta en el admin — *`/admin/auditoria`: filtros por entidad, acción y fechas, paginación en la URL, detalle con nombres legibles del catálogo*
+
+Endpoints: `GET /api/admin/auditoria` y `GET /api/admin/auditoria/catalogo`.
+
+Pendientes (no bloquean la historia):
+- **Roles de base de datos (despliegue, F1-01)**: hoy la API y Flyway usan el mismo usuario, dueño de las tablas, así que quien obtenga esas credenciales puede saltarse la protección de la auditoría. Crear en Railway un rol dueño y otro para la API (SQL en el README; `FLYWAY_USER`/`FLYWAY_PASSWORD`). Al hacerlo: en Railway el usuario por defecto es `postgres` y `REASSIGN OWNED` no sirve (cambiar dueño objeto por objeto, `purgar_auditoria()` incluida); dar los permisos por defecto antes de la primera migración; idealmente correr las migraciones en un paso aparte para que las credenciales del dueño no vivan en la API. Añadir una prueba con un rol que no sea dueño.
+- **Filtros por usuario y por registro**: el backend acepta `usuarioId` y `entidadId`, pero la pantalla todavía no los ofrece.
+- **Textos por confirmar**: etiquetas del catálogo ("Creación", "Modificación", "Eliminación", nombres de campos) y textos de la pantalla ("Quién cambió qué y cuándo. Fechas y horas de Lima.", "Ver cambios", …).
 
 ### F1-08 · Copias de seguridad · A16 · S · Pendiente
 Como dueño, quiero copias de seguridad diarias, para no perder datos.
@@ -143,6 +150,7 @@ Como admin, quiero gestionar los servicios, para que el cliente elija qué reser
 - [ ] El precio no puede ser menor a S/ 10
 - [ ] Un servicio inactivo no aparece al reservar
 - [ ] Los cambios de precio o duración aplican solo a citas nuevas
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F2-02 · Barberos con su Yape · A4 · L · Pendiente
 Como admin, quiero registrar a los barberos con su Yape, para que puedan recibir reservas y adelantos.
@@ -150,6 +158,7 @@ Como admin, quiero registrar a los barberos con su Yape, para que puedan recibir
 - [ ] El barbero recibe una invitación por email para crear su contraseña
 - [ ] Sin Yape no aparece en la reserva en línea
 - [ ] No se puede desactivar a un barbero con citas futuras
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F2-03 · Horario semanal del barbero · A4 · M · Pendiente
 Como admin, quiero definir el horario semanal y los descansos de cada barbero, para calcular su disponibilidad.
@@ -162,12 +171,14 @@ Como admin, quiero bloquear horarios y registrar vacaciones, para que no se rese
 - [ ] Bloqueo por rango de fechas y horas, con motivo
 - [ ] Muestra las citas afectadas antes de guardar
 - [ ] Las citas afectadas se cancelan con aviso por email (el adelanto por devolver se conecta en F3-16)
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F2-05 · Cerrar el día · A4 · S · Pendiente
 Como admin, quiero cerrar el día por un imprevisto, para cancelar de una vez las citas de todos los barberos.
 - [ ] Funciona como un bloqueo de todos los barberos desde una hora
 - [ ] Motivo incluido en el email a los clientes
 - [ ] Muestra cuántas citas se afectan y cuántas tienen adelanto
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F2-06 · Disponibilidad real · A1 · L · Pendiente
 Como cliente, quiero ver solo horarios realmente libres, para no reservar algo que no se puede atender.
@@ -224,6 +235,7 @@ Como cliente, quiero pagar el adelanto por Yape y enviar el número de operació
 - [ ] Número de operación obligatorio y único en el sistema; captura opcional
 - [ ] Puede corregir el número mientras el pago esté por validar
 - [ ] Muestra el código de reserva y "Buscar mi reserva"
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F3-05 · Validar pagos (barbero) · P · L · Pendiente
 Como barbero, quiero validar los pagos que recibo, para confirmar las citas.
@@ -231,12 +243,14 @@ Como barbero, quiero validar los pagos que recibo, para confirmar las citas.
 - [ ] Ve monto, número de operación y captura
 - [ ] Valida, o marca "Pago observado" con motivo
 - [ ] Plazo de 2 h dentro del horario de atención, o hasta el inicio de la cita; si vence, se avisa al admin
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F3-06 · Reintento de pago observado · P · M · Pendiente
 Como cliente, quiero un reintento si el barbero no encuentra mi pago, para no perder la reserva por un error.
 - [ ] Email con el motivo y enlace para reenviar el número o la captura
 - [ ] Un solo reintento, hasta 2 h o hasta el inicio de la cita
 - [ ] Si se rechaza de nuevo o vence, la cita se cancela y se envía email
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F3-07 · Pagos por validar (admin) · P · M · Pendiente
 Como admin, quiero ver los pagos por validar, para que ninguno quede olvidado.
@@ -244,6 +258,7 @@ Como admin, quiero ver los pagos por validar, para que ninguno quede olvidado.
 - [ ] Los que llevan más de 2 h aparecen en rojo
 - [ ] Puede validar con la confirmación del barbero
 - [ ] Puede reactivar una cita rechazada por error si el horario sigue libre
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F3-08 · Comprobante de reserva · R · M · Pendiente
 Como cliente, quiero un comprobante de mi reserva, para mostrarlo en el local y conservarlo.
@@ -264,6 +279,7 @@ Como cliente, quiero cancelar o avisar que no asistiré, para liberar el horario
 - [ ] Ambos liberan el horario y avisan a la lista de espera
 - [ ] El adelanto no se devuelve
 - [ ] Email de constancia
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F3-11 · Buscar mi reserva con el código · R · S · Pendiente
 Como cliente, quiero buscar mi reserva con el código, para recuperarla aunque no tenga el correo.
@@ -288,12 +304,14 @@ Como barbero, quiero cerrar mis citas, para registrar si se completaron.
 - [ ] Completada o No asistió, desde 30 min antes del inicio
 - [ ] Tolerancia de 15 minutos antes de "No asistió"
 - [ ] Las citas sin cerrar pasan a "Sin cerrar" al día siguiente y se avisa al admin
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F3-15 · Cancelación por el admin · A1 · S · Pendiente
 Como admin, quiero cancelar una cita en cualquier momento, para resolver imprevistos.
 - [ ] Sin límite de plazo, con motivo
 - [ ] Email al cliente con el motivo
 - [ ] Si estaba pagada, crea un adelanto por devolver
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F3-16 · Adelantos por devolver · D · M · Pendiente
 Como admin, quiero controlar los adelantos por devolver, para no olvidar lo que se debe a cada cliente.
@@ -301,12 +319,14 @@ Como admin, quiero controlar los adelantos por devolver, para no olvidar lo que 
 - [ ] También se pueden crear a mano
 - [ ] Se cierran como "Devuelto" o "Se le dio otro horario", con nota, usuario y fecha
 - [ ] Alerta si pasan 7 días pendientes
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F3-17 · Citas creadas por el admin · P · M · Pendiente
 Como admin, quiero crear citas para clientes que llaman, para no obligarlos a reservar en línea.
 - [ ] Sin pago en línea: "Adelanto pagado en el local" o "Sin adelanto"
 - [ ] Busca al cliente o crea uno nuevo
 - [ ] Email de confirmación opcional
+- [ ] Los cambios quedan en la auditoría (F1-07)
 
 ### F3-18 · Correos de la reserva · A8 · M · Pendiente
 Como cliente, quiero recibir los correos de mi reserva, para estar al tanto de cada cambio.

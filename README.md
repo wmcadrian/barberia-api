@@ -48,6 +48,50 @@ En IntelliJ: abre esta carpeta como proyecto Maven y, en la configuración de ej
 - Datos de ejemplo en `db/seed/R__semilla_desarrollo.sql`, solo con el perfil `dev`.
 - La restricción `ex_cita_sin_solapamiento` impide que un barbero tenga dos citas activas que se solapen, incluido el margen.
 
+### Roles de base de datos en producción
+
+En desarrollo y en las pruebas todo usa un solo usuario. En producción conviene separar:
+
+- **`barberia_owner`**: dueño del esquema. Solo lo usa Flyway para las migraciones (`FLYWAY_USER` / `FLYWAY_PASSWORD`). Es el único que puede cambiar tablas o desactivar los triggers de la auditoría.
+- **`barberia_api`**: con el que corre la API (`DB_USER` / `DB_PASSWORD`). No es dueño de nada: en `auditoria` solo puede leer e insertar, y borra lo antiguo únicamente con `purgar_auditoria()` (`SECURITY DEFINER`, se ejecuta como el dueño y solo borra filas de más de 12 meses, cuya fecha pone la base).
+
+Si `FLYWAY_USER` no está definida, Flyway usa `DB_USER` (como hasta ahora). Ejecutar una vez, como administrador de la base (los nombres y contraseñas son de ejemplo):
+
+```sql
+CREATE ROLE barberia_owner LOGIN PASSWORD '<contraseña-dueño>';
+CREATE ROLE barberia_api   LOGIN PASSWORD '<contraseña-api>';
+
+GRANT CONNECT ON DATABASE barberia TO barberia_owner, barberia_api;
+ALTER SCHEMA public OWNER TO barberia_owner;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO barberia_api;
+-- btree_gist (V1) necesita crearse con un rol con permiso para extensiones:
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+-- Si las migraciones ya corrieron con otro usuario, pasar sus objetos al dueño:
+-- REASSIGN OWNED BY <usuario_anterior> TO barberia_owner;
+```
+
+Después de la primera migración (y de nuevo cuando una migración cree tablas, salvo por los privilegios por defecto), como `barberia_owner`:
+
+```sql
+-- Tablas normales: lectura y escritura, sin ser dueño
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO barberia_api;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO barberia_api;
+-- Flyway: la API no toca su historial
+REVOKE ALL ON flyway_schema_history FROM barberia_api;
+-- Auditoría: solo leer e insertar; la purga, solo con la función
+REVOKE UPDATE, DELETE, TRUNCATE ON auditoria FROM barberia_api;
+GRANT SELECT, INSERT ON auditoria TO barberia_api;
+GRANT EXECUTE ON FUNCTION purgar_auditoria() TO barberia_api;
+-- Tablas que creen migraciones futuras (revisar si alguna necesita menos permisos, como auditoria)
+ALTER DEFAULT PRIVILEGES FOR ROLE barberia_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO barberia_api;
+ALTER DEFAULT PRIVILEGES FOR ROLE barberia_owner IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO barberia_api;
+```
+
+Al borrar un usuario, la FK pone en NULL su `usuario_id` en `auditoria`; esa acción de la FK la hace PostgreSQL con los permisos del dueño de la tabla, así que la API no necesita `UPDATE` en `auditoria`.
+
 ## Variables de entorno
 
 Ver `.env.example`. `CORS_ORIGINS` debe incluir la URL del frontend (`http://localhost:4200` en desarrollo).

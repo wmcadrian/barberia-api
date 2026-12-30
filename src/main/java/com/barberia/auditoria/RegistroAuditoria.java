@@ -11,6 +11,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.ColumnTransformer;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.Immutable;
 
 /**
@@ -50,14 +51,16 @@ class RegistroAuditoria {
     @ColumnTransformer(write = "?::jsonb")
     private String valorNuevo;
 
-    @Column(name = "creado_en", nullable = false, updatable = false)
+    /** Lo pone la base al insertar (trigger tg_auditoria_creado_en, V8): la aplicación no lo envía. */
+    @Generated
+    @Column(name = "creado_en", nullable = false, insertable = false, updatable = false)
     private Instant creadoEn;
 
     protected RegistroAuditoria() {
     }
 
     RegistroAuditoria(Actor actor, String entidad, String entidadId, AccionAuditoria accion,
-                      String valorAnterior, String valorNuevo, Instant creadoEn) {
+                      String valorAnterior, String valorNuevo) {
         this.usuarioId = actor.usuarioId();
         this.actor = actor.nombre();
         this.entidad = entidad;
@@ -65,10 +68,43 @@ class RegistroAuditoria {
         this.accion = accion;
         this.valorAnterior = valorAnterior;
         this.valorNuevo = valorNuevo;
-        this.creadoEn = creadoEn;
     }
 
     Long getId() {
         return id;
+    }
+
+    UUID getUsuarioId() {
+        return usuarioId;
+    }
+
+    String getActor() {
+        return actor;
+    }
+
+    String getEntidad() {
+        return entidad;
+    }
+
+    String getEntidadId() {
+        return entidadId;
+    }
+
+    AccionAuditoria getAccion() {
+        return accion;
+    }
+
+    /** JSON tal como se guardó (o null). */
+    String getValorAnterior() {
+        return valorAnterior;
+    }
+
+    /** JSON tal como se guardó (o null). */
+    String getValorNuevo() {
+        return valorNuevo;
+    }
+
+    Instant getCreadoEn() {
+        return creadoEn;
     }
 }

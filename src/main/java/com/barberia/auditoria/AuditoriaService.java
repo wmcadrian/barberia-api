@@ -1,6 +1,5 @@
 package com.barberia.auditoria;
 
-import java.time.Instant;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -14,6 +13,9 @@ import tools.jackson.databind.json.JsonMapper;
  * Exige una transacción abierta ({@link Propagation#MANDATORY}): la fila se guarda en la misma
  * transacción que el cambio, así que si el cambio se revierte, la auditoría también, y no hay
  * cambio sin su registro.
+ *
+ * La fecha del registro no la decide la aplicación: la pone la base al insertar ({@code now()} del
+ * servidor, trigger {@code tg_auditoria_creado_en}, V8).
  */
 @Service
 public class AuditoriaService {
@@ -45,7 +47,7 @@ public class AuditoriaService {
         exigirTexto(entidad, "entidad");
         exigirTexto(entidadId, "entidadId");
         registros.save(new RegistroAuditoria(actor, entidad, entidadId, accion,
-                aJson(anterior), aJson(nuevo), Instant.now()));
+                aJson(anterior), aJson(nuevo)));
     }
 
     private String aJson(ValorAuditable valor) {

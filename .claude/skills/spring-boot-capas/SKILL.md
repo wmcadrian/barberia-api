@@ -40,6 +40,18 @@ todo dentro del paquete del módulo; no crear paquetes `controller/`, `service/`
 - Validación con Jakarta (`@NotBlank`, `@Email`, `@Pattern`, `@Size`) y mensajes en español.
 - Respuesta construida con un método estático `de(entidad)`.
 
+## Tipos compartidos (paquete raíz `com.barberia`)
+Lo que usan varios módulos y no es de ninguno va en el paquete raíz, no en un módulo ni en un `util/`:
+- `ZonaNegocio`: zona `America/Lima` (`ZONA`, y `ID` para anotaciones). Única fuente de la zona.
+- `ManejadorErrores`: errores de toda la API en Problem Details con `detail` en español (y `errores`
+  por campo en los 400).
+- `Pagina<T>`: respuesta de toda lista paginada (`?pagina=0&tamano=20`), construida con
+  `Pagina.de(page, convertir)`; nunca devolver `Page` de Spring. Formato:
+  `{ "contenido": [...], "pagina": 0, "tamano": 20, "totalElementos": 57, "totalPaginas": 3 }`
+  (`pagina` desde 0; `totalPaginas` 0 si no hay elementos). Validar `pagina` con `@Min(0) @Max(...)` y
+  `tamano` con `@Min(1) @Max(...)` para que el offset no desborde.
+Añadir aquí un tipo nuevo solo si de verdad lo comparten módulos; si no, va en su módulo.
+
 ## Evitar
 - Lombok (los records y constructores bastan).
 - `ddl-auto` distinto de `validate`.
