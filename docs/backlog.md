@@ -115,11 +115,19 @@ Pendientes (no bloquean la historia):
 - **Filtros por usuario y por registro**: el backend acepta `usuarioId` y `entidadId`, pero la pantalla todavía no los ofrece.
 - **Textos por confirmar**: etiquetas del catálogo ("Creación", "Modificación", "Eliminación", nombres de campos) y textos de la pantalla ("Quién cambió qué y cuándo. Fechas y horas de Lima.", "Ver cambios", …).
 
-### F1-08 · Copias de seguridad · A16 · S · Pendiente
+### F1-08 · Copias de seguridad · A16 · S · En curso
 Como dueño, quiero copias de seguridad diarias, para no perder datos.
-- [ ] pg_dump diario al almacenamiento de archivos
-- [ ] Retención de 7 días
-- [ ] Prueba de restauración documentada
+- [ ] pg_dump diario al almacenamiento de archivos — *programado y probado en local contra un S3 simulado; falta crear Railway y Cloudflare R2 y verlo correr allí a diario*
+- [x] Retención de 7 días — *la de hoy y las de los 7 anteriores; solo borra tras verificar la copia nueva*
+- [x] Prueba de restauración documentada — *guía y registro en `copias/README.md` de `barberia-api`; hecha en local, falta repetirla con R2 real*
+
+Decisiones del usuario: tarea aparte en Railway (03:30 de Lima, propuesta), copias cifradas con clave pública (la privada, fuera de línea: si se pierde, no se pueden restaurar) y aviso externo opcional (`COPIAS_AVISO_URL`).
+
+Pendientes:
+- **Cuentas**: crear Railway (F1-01) y R2, y completar la lista "Comprobar la puesta en marcha" de `copias/README.md` (incluye el bloqueo de borrado del bucket, obligatorio).
+- **SHA-256 de cada copia**: hace falta para restaurar y solo queda en los logs de Railway (3, 7 o 30 días según el plan); apuntarlo aparte cada semana, o cada 3 días con el plan Free.
+- **PostgreSQL 17**: la base de Railway debe ser de esa versión; al subirla, cambiar también el cliente en `copias/Dockerfile`.
+- **Tokens nuevos**: cuando se usen `token_gestion` y `token_acceso` (fase 3), añadirlos al paso de invalidar sesiones de la restauración.
 
 ### F1-09 · Correos por API · A8 · M · Pendiente
 Como sistema, quiero enviar correos por API, para avisar a clientes y barberos.

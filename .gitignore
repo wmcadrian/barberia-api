@@ -1,5 +1,11 @@
 # Secretos
 .env
+*clave-privada*
+*age-key*
+
+# Copias de la base de datos (datos personales, aunque estén cifradas)
+*.dump
+*.age
 
 # Maven / IntelliJ
 target/

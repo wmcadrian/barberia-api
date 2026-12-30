@@ -1,0 +1,3 @@
+# Los archivos de copias/ se ejecutan dentro de un contenedor Linux: siempre con fin de línea LF,
+# aunque se clone en Windows (con CRLF bash no los puede ejecutar).
+/copias/** text eol=lf

@@ -54,19 +54,23 @@ En desarrollo y en las pruebas todo usa un solo usuario. En producción conviene
 
 - **`barberia_owner`**: dueño del esquema. Solo lo usa Flyway para las migraciones (`FLYWAY_USER` / `FLYWAY_PASSWORD`). Es el único que puede cambiar tablas o desactivar los triggers de la auditoría.
 - **`barberia_api`**: con el que corre la API (`DB_USER` / `DB_PASSWORD`). No es dueño de nada: en `auditoria` solo puede leer e insertar, y borra lo antiguo únicamente con `purgar_auditoria()` (`SECURITY DEFINER`, se ejecuta como el dueño y solo borra filas de más de 12 meses, cuya fecha pone la base).
+- **`barberia_copias`**: con el que corre la tarea de copias de seguridad ([copias/README.md](copias/README.md)). Solo lee las tablas y secuencias de `public`, incluidas las futuras. No usar `pg_read_all_data`: también deja leer las contraseñas cifradas de los roles.
 
 Si `FLYWAY_USER` no está definida, Flyway usa `DB_USER` (como hasta ahora). Ejecutar una vez, como administrador de la base (los nombres y contraseñas son de ejemplo):
 
 ```sql
 CREATE ROLE barberia_owner LOGIN PASSWORD '<contraseña-dueño>';
 CREATE ROLE barberia_api   LOGIN PASSWORD '<contraseña-api>';
+CREATE ROLE barberia_copias LOGIN PASSWORD '<contraseña-copias>';
 
-GRANT CONNECT ON DATABASE barberia TO barberia_owner, barberia_api;
+GRANT CONNECT ON DATABASE barberia TO barberia_owner, barberia_api, barberia_copias;
 ALTER SCHEMA public OWNER TO barberia_owner;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO barberia_api;
+GRANT USAGE ON SCHEMA public TO barberia_api, barberia_copias;
 -- btree_gist (V1) necesita crearse con un rol con permiso para extensiones:
 CREATE EXTENSION IF NOT EXISTS btree_gist;
+-- purgar_auditoria() (V8) fija este parámetro; sin el permiso, la migración falla si el dueño no es superusuario:
+GRANT SET ON PARAMETER barberia.purga_auditoria TO barberia_owner;
 -- Si las migraciones ya corrieron con otro usuario, pasar sus objetos al dueño:
 -- REASSIGN OWNED BY <usuario_anterior> TO barberia_owner;
 ```
@@ -88,9 +92,20 @@ ALTER DEFAULT PRIVILEGES FOR ROLE barberia_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO barberia_api;
 ALTER DEFAULT PRIVILEGES FOR ROLE barberia_owner IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO barberia_api;
+-- Copias de seguridad: leer todo, también lo que creen las migraciones futuras
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO barberia_copias;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO barberia_copias;
+ALTER DEFAULT PRIVILEGES FOR ROLE barberia_owner IN SCHEMA public
+    GRANT SELECT ON TABLES TO barberia_copias;
+ALTER DEFAULT PRIVILEGES FOR ROLE barberia_owner IN SCHEMA public
+    GRANT SELECT ON SEQUENCES TO barberia_copias;
 ```
 
 Al borrar un usuario, la FK pone en NULL su `usuario_id` en `auditoria`; esa acción de la FK la hace PostgreSQL con los permisos del dueño de la tabla, así que la API no necesita `UPDATE` en `auditoria`.
+
+## Copias de seguridad (F1-08)
+
+Una tarea aparte de la API (`copias/`) guarda cada día una copia cifrada de la base en Cloudflare R2 y conserva 7 días. Puesta en marcha, avisos de fallo y restauración paso a paso: [copias/README.md](copias/README.md).
 
 ## Variables de entorno
 

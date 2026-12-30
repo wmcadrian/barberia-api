@@ -1,0 +1,7 @@
+# Solo entra en la imagen lo que se copia de forma explícita (nunca una clave dejada aquí por error).
+*
+!Dockerfile
+!comun.sh
+!copiar.sh
+!restaurar.sh
+!comprobar.sql
