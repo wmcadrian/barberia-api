@@ -35,7 +35,16 @@ public enum EntidadAuditada {
             CampoAuditado.de("cierra", "Cierra"))),
     FERIADO("Feriado", List.of(
             CampoAuditado.de("fecha", "Fecha"),
-            CampoAuditado.de("descripcion", "Descripción")));
+            CampoAuditado.de("descripcion", "Descripción"))),
+    SERVICIO("Servicio", List.of(
+            CampoAuditado.de("nombre", "Nombre"),
+            CampoAuditado.de("descripcion", "Descripción"),
+            CampoAuditado.de("duracionMin", "Duración (min)"),
+            CampoAuditado.de("precio", "Precio (S/)"),
+            CampoAuditado.enumerable("activo", "Activo", Valores.SI_NO),
+            CampoAuditado.de("barberos", "Barberos que lo realizan"),
+            CampoAuditado.de("barbero", "Barbero"),
+            CampoAuditado.de("barberoId", "Id del barbero")));
 
     private final String etiqueta;
     private final List<CampoAuditado> campos;
@@ -68,6 +77,15 @@ public enum EntidadAuditada {
 
         /** ISO-8601, como {@code DayOfWeek.getValue()}: 1 = lunes … 7 = domingo. */
         static final Map<String, String> DIAS_SEMANA = diasSemana();
+
+        static final Map<String, String> SI_NO = siNo();
+
+        private static Map<String, String> siNo() {
+            Map<String, String> valores = new LinkedHashMap<>();
+            valores.put("true", "Sí");
+            valores.put("false", "No");
+            return valores;
+        }
 
         private static Map<String, String> diasSemana() {
             Map<String, String> dias = new LinkedHashMap<>();

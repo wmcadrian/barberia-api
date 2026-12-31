@@ -12,7 +12,7 @@ si cambias una, cambia la otra. Al terminar una historia, marca sus criterios y 
 | Fase | Nombre | Contenido | Estado |
 |---|---|---|---|
 | 1 | Base técnica | Autenticación con roles múltiples, configuración, auditoría, backups y CI | En curso |
-| 2 | Núcleo de citas | Servicios, barberos con su Yape, horarios, bloqueos y cálculo de disponibilidad | Pendiente |
+| 2 | Núcleo de citas | Servicios, barberos con su Yape, horarios, bloqueos y cálculo de disponibilidad | En curso |
 | 3 | Reserva y pago (MVP) | Reserva, adelanto, validación, comprobante, búsqueda, cancelación, adelantos por devolver y correos | Pendiente |
 | 4 | Mejoras | Cuentas y fidelización, lista de espera y marketing | Pendiente |
 
@@ -99,6 +99,8 @@ Pendientes y decisiones para después:
 - **Invitados en la auditoría**: el nombre del actor invitado debe salir de la cita guardada, nunca de la petición.
 - **Producción**: en una base nueva la sede arranca sin horario (todo cerrado) hasta que el admin lo configure.
 - **Frontend**: las horas usan el selector nativo (puede no verse en 12 h como el prototipo); la lista de feriados no tiene paginación. (El aviso de presupuesto del paquete inicial se subió a 550 kB en F1-07, por decisión del usuario.)
+- **Edición mientras se guarda (visto en F2-01)**: en Reglas, lo que se escribe antes de que responda el servidor se puede perder. Corregirlo como en `servicio-pagina` y revisar Horario.
+- **Valores extremos (visto en F2-01)**: revisar si un adelanto como `1e2147483647` da 500 y si una descripción de feriado con miles de espacios tarda demasiado, como pasaba en Servicios. Solo lo podría enviar un admin.
 - **Textos por confirmar**: etiquetas de las reglas, avisos ("Reglas guardadas.", "Feriado borrado.", …), diálogos de borrar feriado y de cambios sin guardar.
 
 ### F1-07 · Auditoría · A15 · M · Hecho
@@ -178,19 +180,32 @@ Pendientes (no bloquean la historia):
 
 ## Fase 2 — Núcleo de citas
 
-### F2-01 · Servicios · A3 · M · Pendiente
+### F2-01 · Servicios · A3 · M · Hecho
 Como admin, quiero gestionar los servicios, para que el cliente elija qué reservar.
-- [ ] Nombre, descripción, duración, precio y barberos que lo realizan
-- [ ] El precio no puede ser menor a S/ 10
-- [ ] Un servicio inactivo no aparece al reservar
-- [ ] Los cambios de precio o duración aplican solo a citas nuevas
-- [ ] Los cambios quedan en la auditoría (F1-07)
+- [x] Nombre, descripción, duración, precio y barberos que lo realizan
+- [x] El precio no puede ser menor a S/ 10
+- [x] Un servicio inactivo no aparece al reservar — *no sale en `GET /api/publico/servicios`; la pantalla de reserva es de F3-01, que debe aplicar la misma regla al crear la cita*
+- [x] Los cambios de precio o duración aplican solo a citas nuevas — *cada cita guarda su precio y sus horas; probado que editar el servicio no las toca*
+- [x] Los cambios quedan en la auditoría (F1-07)
+
+Endpoints: `/api/admin/servicios` (con `activar` y `desactivar`), `GET /api/admin/barberos` y `GET /api/publico/servicios`. Pantalla: `/admin/servicios` (solo ADMIN).
+
+Decisiones del usuario:
+- Duración de 5 a 240 minutos, de 5 en 5.
+- Los servicios no se borran: se desactivan y se pueden reactivar.
+- Un servicio activo sin barbero se guarda, pero no se ofrece, y el admin ve el motivo.
+- No hay dos servicios con el mismo nombre, tampoco inactivos.
+
+Pendientes (no bloquean la historia):
+- **Yape**: ya se aplica la regla de F2-02; solo se ofrece un servicio con un barbero activo que tenga número de Yape.
+- **Dos admins a la vez**: gana el último que guarda, sin aviso; los dos cambios quedan en la auditoría.
+- **Sin probar**: la pantalla en un navegador contra el backend real (las respuestas de la API real sí se compararon con la web), lector de pantalla, AXE y un celular real.
 
 ### F2-02 · Barberos con su Yape · A4 · L · Pendiente
 Como admin, quiero registrar a los barberos con su Yape, para que puedan recibir reservas y adelantos.
 - [ ] Nombre, foto opcional, especialidad, servicios, número de Yape y QR — *por decidir: quitar la ubicación GPS de la foto antes de subirla, porque será pública (visto en F1-10)*
 - [ ] El barbero recibe una invitación por email para crear su contraseña
-- [ ] Sin Yape no aparece en la reserva en línea
+- [ ] Sin Yape no aparece en la reserva en línea — *por decidir: si basta el número o también hace falta el QR, y qué pasa si el adelanto es S/ 0. Hoy F2-01 solo mira el número*
 - [ ] No se puede desactivar a un barbero con citas futuras
 - [ ] Los cambios quedan en la auditoría (F1-07)
 

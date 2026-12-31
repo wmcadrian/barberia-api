@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -73,6 +75,17 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
             problema.setProperty("errores", List.of(new ErrorCampo(nombre, TIPO_INCORRECTO)));
         }
         return handleExceptionInternal(ex, problema, headers, status, request);
+    }
+
+    /**
+     * Para los services: un campo inválido que solo se puede comprobar con la base (p. ej. un id que no existe).
+     * 400 con el mismo formato que {@code @Valid}.
+     */
+    public static ResponseStatusException campoInvalido(String campo, String mensaje) {
+        ResponseStatusException error = new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                DATOS_INVALIDOS + ". " + campo + ": " + mensaje);
+        error.getBody().setProperty("errores", List.of(new ErrorCampo(campo, mensaje)));
+        return error;
     }
 
     /** Un fallo de conversión (binding) no expone el valor enviado ni nombres de clases. */

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -126,6 +127,12 @@ public class ConfiguracionService {
                 r.horasLimiteCancelar(), r.maxCitasActivas(),
                 horarioSemanal().stream().map(DiaHorario::de).toList(),
                 feriadosEntre(hoy, hoy.plusDays(r.diasMaxAdelante())));
+    }
+
+    /** Id de la sede única, para los módulos que guardan datos de ella. */
+    @Transactional(readOnly = true)
+    public UUID sedeId() {
+        return sede().getId();
     }
 
     Sede sede() {

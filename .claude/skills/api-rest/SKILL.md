@@ -37,6 +37,8 @@ Formato Problem Details (`spring.mvc.problemdetails.enabled: true`):
 { "status": 409, "title": "Conflict", "detail": "Ya existe una cuenta con ese correo" }
 ```
 El `detail` va en español y es lo que muestra el frontend.
+Un 400 de validación lleva además `errores: [{ campo, mensaje }]`. Si el campo solo se puede comprobar en el service (p. ej. un id que no
+existe), lanzar `ManejadorErrores.campoInvalido(campo, mensaje)`: mismo formato que `@Valid`.
 
 - 429 por demasiados intentos (login, registro, recuperar contraseña por IP, restablecer): lleva la cabecera `Retry-After` (segundos) y un `detail` en español. Excepción: un límite que revelaría algo de una cuenta o de un correo (p. ej. recuperar contraseña por correo) no da 429, sino la misma respuesta de éxito sin hacer nada.
 

@@ -40,7 +40,7 @@ class SolapamientoCitasTest {
                 VALUES (?::uuid, ?::uuid, 'Barbero', '987654321') ON CONFLICT DO NOTHING""", BARBERO, SEDE);
         jdbc.update("""
                 INSERT INTO servicio (id, sede_id, nombre, duracion_min, precio)
-                VALUES (?::uuid, ?::uuid, 'Corte', 30, 25) ON CONFLICT DO NOTHING""", SERVICIO, SEDE);
+                VALUES (?::uuid, ?::uuid, 'Corte de SolapamientoCitasTest', 30, 25) ON CONFLICT DO NOTHING""", SERVICIO, SEDE);
     }
 
     private void crearCita(String codigo, String inicio, String fin, String estado, String canceladaPor) {

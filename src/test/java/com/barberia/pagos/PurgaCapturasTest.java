@@ -78,8 +78,8 @@ class PurgaCapturasTest {
         jdbc.update("INSERT INTO cliente (id, email, nombre, telefono) VALUES (?, ?, 'Cliente', '999999999')", clienteId,
                 clienteId + "@barberia.test");
         jdbc.update("INSERT INTO barbero (id, sede_id, nombre) VALUES (?, ?, 'Barbero')", barbero, sede);
-        jdbc.update("INSERT INTO servicio (id, sede_id, nombre, duracion_min, precio) VALUES (?, ?, 'Corte', 30, 25)",
-                servicio, sede);
+        jdbc.update("INSERT INTO servicio (id, sede_id, nombre, duracion_min, precio) VALUES (?, ?, ?, 30, 25)",
+                servicio, sede, "Corte " + servicio);
     }
 
     @Test
