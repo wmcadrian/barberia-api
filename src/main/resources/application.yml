@@ -2,9 +2,14 @@ spring:
   application:
     name: barberia-api
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/barberia}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/barberia?logServerErrorDetail=false}
     username: ${DB_USER:barberia}
     password: ${DB_PASSWORD:barberia}
+    hikari:
+      data-source-properties:
+        # Sin esto, el error de una restricción lleva los valores de la fila (correos de clientes) y Hibernate lo
+        # escribe en el log. Va también en DB_URL porque la conexión propia de Flyway (FLYWAY_USER) solo copia la URL.
+        logServerErrorDetail: false
   jpa:
     open-in-view: false
     hibernate:
@@ -22,6 +27,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  task:
+    scheduling:
+      pool:
+        # Con un solo hilo, un Brevo lento retrasaría las tareas diarias de limpieza.
+        size: 2
 
 server:
   port: ${PORT:8080}
@@ -83,13 +93,38 @@ barberia:
     max-solicitudes-ip: ${RECUPERACION_MAX_SOLICITUDES_IP:10}
     # Total de enlaces encolados por minuto (todas las IPs): si se supera, el mismo 202 sin enviar nada y un aviso en el log.
     max-encoladas-por-minuto: ${RECUPERACION_MAX_ENCOLADAS_POR_MINUTO:30}
+    # Correos en las últimas 24 h, en total y por destinatario (F1-09): protege el cupo diario de Brevo. Si se
+    # superan, el mismo 202 sin crear enlace ni invalidar el anterior.
+    max-diario-total: ${RECUPERACION_MAX_DIARIO_TOTAL:100}
+    max-diario-correo: ${RECUPERACION_MAX_DIARIO_CORREO:5}
+    # Por pareja correo + IP en 24 h: que una sola IP no gaste el tope diario de otra persona. El mismo 202.
+    max-diario-correo-ip: ${RECUPERACION_MAX_DIARIO_CORREO_IP:3}
     max-restablecer-ip: ${RECUPERACION_MAX_RESTABLECER_IP:10}
     # Limpieza diaria de los enlaces vencidos (hora de Lima).
     limpieza-cron: ${RECUPERACION_LIMPIEZA_CRON:0 40 4 * * *}
   auditoria:
     # F1-07: purga diaria de los registros de auditoría de más de 12 meses (hora de Lima).
     purga-cron: ${AUDITORIA_PURGA_CRON:0 50 4 * * *}
+  marca:
+    # Nombre que se ve en los correos (cabecera en mayúsculas y pie).
+    nombre: ${MARCA_NOMBRE:Barbería}
   correos:
-    # Hasta F1-09 los correos NO se envían. Con true (CORREOS_LOG_CONTENIDO=true) se escribe su contenido completo en el log
-    # (solo se permite con el perfil dev, porque lleva enlaces de un solo uso).
+    # Con true se escribe el contenido completo de cada correo en el log (solo se permite con el perfil dev, porque
+    # lleva enlaces de un solo uso).
     log-contenido: ${CORREOS_LOG_CONTENIDO:false}
+    # Obligatoria fuera de dev/pruebas: 32 bytes en Base64 (openssl rand -base64 32). Cifra los correos pendientes.
+    clave-cifrado: ${CORREOS_CLAVE_CIFRADO:}
+    remitente:
+      # Obligatorio si hay BREVO_API_KEY: remitente verificado en Brevo.
+      correo: ${CORREOS_REMITENTE:}
+      nombre: ${CORREOS_REMITENTE_NOMBRE:${MARCA_NOMBRE:Barbería}}
+    brevo:
+      # Sin ella la app arranca, pero los correos no se envían (quedan pendientes y vencen).
+      api-key: ${BREVO_API_KEY:}
+      url: ${BREVO_URL:https://api.brevo.com/v3}
+      # Límite de cada llamada completa (entre 100ms y 30s).
+      tiempo-maximo: ${BREVO_TIEMPO_MAXIMO:10s}
+    # Cada cuánto se buscan correos pendientes (F1-09). "-" lo desactiva.
+    envio-cron: ${CORREOS_ENVIO_CRON:*/5 * * * * *}
+    # Purga diaria del registro de correos de más de 90 días (hora de Lima).
+    purga-cron: ${CORREOS_PURGA_CRON:0 0 5 * * *}

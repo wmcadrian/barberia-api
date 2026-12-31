@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component;
  *       una y otra. Si se supera <b>no</b> hay 429: se responde el mismo 202 de siempre sin
  *       enviar nada, así nadie puede usar el límite para saber nada del correo ni para llenar
  *       el buzón de otro;</li>
+ *   <li>pedir enlace, por pareja correo + IP: 3 cada 24 horas, con el mismo 202 silencioso. Así una sola IP no puede
+ *       gastar el tope diario de otra persona ({@link TopeDiarioRecuperacion}) y dejarla sin recuperar su cuenta;</li>
  *   <li>enlaces encolados en total (todas las IPs y correos): 30 por minuto. Si se supera,
  *       mismo 202 sin enviar nada y un aviso en el log (protege el envío de correos);</li>
  *   <li>restablecer con un enlace, por IP: 10 por hora. Si se supera: 429.</li>
@@ -33,6 +35,7 @@ public class LimiteRecuperacion {
     private final VentanaDeslizante solicitudesPorIp;
     private final VentanaDeslizante solicitudesPorCorreo;
     private final VentanaDeslizante esperaPorCorreo;
+    private final VentanaDeslizante solicitudesPorCorreoEIp;
     private final VentanaDeslizante encoladasPorMinuto;
     private final VentanaDeslizante restablecerPorIp;
     private final Clock reloj;
@@ -40,19 +43,21 @@ public class LimiteRecuperacion {
     @Autowired
     public LimiteRecuperacion(@Value("${barberia.recuperacion.max-solicitudes-correo}") int maxPorCorreo,
                               @Value("${barberia.recuperacion.espera-minima-correo}") Duration esperaMinimaCorreo,
+                              @Value("${barberia.recuperacion.max-diario-correo-ip}") int maxDiarioPorCorreoEIp,
                               @Value("${barberia.recuperacion.max-solicitudes-ip}") int maxPorIp,
                               @Value("${barberia.recuperacion.max-encoladas-por-minuto}") int maxEncoladasPorMinuto,
                               @Value("${barberia.recuperacion.max-restablecer-ip}") int maxRestablecerPorIp,
                               @Value("${barberia.recuperacion.ventana}") Duration ventana) {
-        this(maxPorCorreo, esperaMinimaCorreo, maxPorIp, maxEncoladasPorMinuto, maxRestablecerPorIp, ventana,
-                Clock.systemUTC());
+        this(maxPorCorreo, esperaMinimaCorreo, maxDiarioPorCorreoEIp, maxPorIp, maxEncoladasPorMinuto, maxRestablecerPorIp,
+                ventana, Clock.systemUTC());
     }
 
-    LimiteRecuperacion(int maxPorCorreo, Duration esperaMinimaCorreo, int maxPorIp, int maxEncoladasPorMinuto,
-                       int maxRestablecerPorIp, Duration ventana, Clock reloj) {
+    LimiteRecuperacion(int maxPorCorreo, Duration esperaMinimaCorreo, int maxDiarioPorCorreoEIp, int maxPorIp,
+                       int maxEncoladasPorMinuto, int maxRestablecerPorIp, Duration ventana, Clock reloj) {
         this.solicitudesPorIp = new VentanaDeslizante(maxPorIp, ventana);
         this.solicitudesPorCorreo = new VentanaDeslizante(maxPorCorreo, ventana);
         this.esperaPorCorreo = new VentanaDeslizante(1, esperaMinimaCorreo);
+        this.solicitudesPorCorreoEIp = new VentanaDeslizante(maxDiarioPorCorreoEIp, Duration.ofHours(24));
         this.encoladasPorMinuto = new VentanaDeslizante(maxEncoladasPorMinuto, Duration.ofMinutes(1));
         this.restablecerPorIp = new VentanaDeslizante(maxRestablecerPorIp, ventana);
         this.reloj = reloj;
@@ -71,6 +76,7 @@ public class LimiteRecuperacion {
         solicitudesPorIp.limpiarSiToca(ahora);
         solicitudesPorCorreo.limpiarSiToca(ahora);
         esperaPorCorreo.limpiarSiToca(ahora);
+        solicitudesPorCorreoEIp.limpiarSiToca(ahora);
 
         Duration porIp = solicitudesPorIp.espera(ip, ahora);
         if (!porIp.isZero()) {
@@ -78,7 +84,9 @@ public class LimiteRecuperacion {
         }
         solicitudesPorIp.agregar(ip, ahora);
 
-        if (!solicitudesPorCorreo.espera(email, ahora).isZero() || !esperaPorCorreo.espera(email, ahora).isZero()) {
+        String correoEIp = email + "|" + ip;
+        if (!solicitudesPorCorreo.espera(email, ahora).isZero() || !esperaPorCorreo.espera(email, ahora).isZero()
+                || !solicitudesPorCorreoEIp.espera(correoEIp, ahora).isZero()) {
             return false;
         }
         if (!encoladasPorMinuto.espera(GLOBAL, ahora).isZero()) {
@@ -88,6 +96,7 @@ public class LimiteRecuperacion {
         }
         solicitudesPorCorreo.agregar(email, ahora);
         esperaPorCorreo.agregar(email, ahora);
+        solicitudesPorCorreoEIp.agregar(correoEIp, ahora);
         encoladasPorMinuto.agregar(GLOBAL, ahora);
         return true;
     }

@@ -16,7 +16,7 @@ Monolito modular: un paquete por módulo bajo `src/main/java/com/barberia/`.
 | `pagos` | adelanto, validación del barbero, adelantos por devolver (P, D) |
 | `barberos` | barberos, servicios, horarios, bloqueos, cierre del día (A3, A4) |
 | `clientes` | fichas, notas, fidelización, lista de espera (A7, B3, B4) |
-| `correos` | envío por Brevo y su registro (A8) |
+| `correos` | cola, envío por Brevo y registro de correos (A8) |
 | `configuracion` | reglas del negocio (A6) |
 | `auditoria` | registro de cambios (A15) |
 | `seguridad` | autenticación, roles, CORS (A13, A14) |
@@ -62,6 +62,11 @@ Si `FLYWAY_USER` no está definida, Flyway usa `DB_USER` (como hasta ahora). Eje
 CREATE ROLE barberia_owner LOGIN PASSWORD '<contraseña-dueño>';
 CREATE ROLE barberia_api   LOGIN PASSWORD '<contraseña-api>';
 CREATE ROLE barberia_copias LOGIN PASSWORD '<contraseña-copias>';
+-- Que PostgreSQL no escriba en su propio log los valores de una fila rechazada (correos de clientes).
+-- Solo puede hacerlo un superusuario:
+ALTER ROLE barberia_owner  SET log_error_verbosity = 'terse';
+ALTER ROLE barberia_api    SET log_error_verbosity = 'terse';
+ALTER ROLE barberia_copias SET log_error_verbosity = 'terse';
 
 GRANT CONNECT ON DATABASE barberia TO barberia_owner, barberia_api, barberia_copias;
 ALTER SCHEMA public OWNER TO barberia_owner;
@@ -122,17 +127,85 @@ Ver `.env.example`. `CORS_ORIGINS` debe incluir la URL del frontend (`http://loc
 
 ## Recuperar contraseña (F1-05)
 
-- `POST /api/publico/auth/recuperar-contrasena` con `{ "email": "..." }`: responde siempre 202 con el mismo mensaje, exista o no la cuenta. La búsqueda de la cuenta y el envío se hacen en segundo plano, para que tampoco el tiempo de respuesta lo revele. Solo reciben enlace las cuentas activas con contraseña (clientes, barberos y admins). Límites: 10 solicitudes por IP cada hora (luego 429 con `Retry-After`); por correo, 3 cada hora y al menos 2 minutos entre una y otra, y en total 30 enlaces por minuto. Al superar el límite por correo o el total **no** hay 429: se responde el mismo 202 pero no se envía nada (el total deja además un aviso en el log).
+- `POST /api/publico/auth/recuperar-contrasena` con `{ "email": "..." }`: responde siempre 202 con el mismo mensaje, exista o no la cuenta. La búsqueda de la cuenta y el envío se hacen en segundo plano, para que tampoco el tiempo de respuesta lo revele. Solo reciben enlace las cuentas activas con contraseña (clientes, barberos y admins). Límites: 10 solicitudes por IP cada hora (luego 429 con `Retry-After`); por correo, 3 cada hora y al menos 2 minutos entre una y otra; por correo desde una misma IP, 3 cada 24 horas; y en total 30 enlaces por minuto; además, en las últimas 24 horas, 5 correos por destinatario y 100 en total, para no agotar el cupo diario de Brevo. Al superar el límite por correo o el total **no** hay 429: se responde el mismo 202 pero no se envía nada y el enlace anterior sigue valiendo (los totales dejan además un aviso en el log: el diario, un `ERROR` por hora como mucho).
+- **Si alguien agota los 5 correos diarios de otra persona**, esta no puede recuperar su contraseña hasta que pasen 24 horas. El límite por correo e IP impide hacerlo desde una sola IP, pero con dos o más sigue siendo posible (y con unas 20 cuentas, agotar el total de 100). Salida de emergencia: subir `RECUPERACION_MAX_DIARIO_CORREO` (o `RECUPERACION_MAX_DIARIO_TOTAL`) y reiniciar la API; el log dice qué tope se alcanzó. Volver a bajarlo después.
 - El correo lleva el enlace `<FRONTEND_URL>/restablecer-contrasena#token=<token>` (el token va en el fragmento, que el navegador no envía a ningún servidor). Vence a los 30 minutos, es de un solo uso y pedir otro invalida los anteriores. En la base solo se guarda el hash SHA-256 del token (tabla `token_recuperacion`); una tarea diaria borra los vencidos.
 - `POST /api/publico/auth/restablecer-contrasena` con `{ "token": "...", "contrasena": "..." }`: cambia la contraseña (mismas reglas que el registro), cierra al momento todas las sesiones del usuario y responde 204 sin iniciar sesión: se revocan los refresh tokens y sube `usuario.version_credenciales`, así que los access tokens ya emitidos (claim `vc`) reciben 401 desde la siguiente petición y ningún refresh token anterior vuelve a renovar, aunque se haya creado en un login o una renovación simultáneos. Además reinicia los fallos de login de ese correo (no los de la IP). Enlace desconocido, vencido, usado o invalidado: 400 con un mensaje genérico. Máximo 10 intentos por IP cada hora.
 
-**Correos: hasta F1-09 (Brevo) no se envía ningún correo, tampoco en producción.** El módulo `correos` expone la interfaz `EnvioCorreos`; su única implementación por ahora (`EnvioCorreosEnLog`) solo escribe en el log. Con el perfil `dev` escribe el correo completo, enlace incluido, para poder probar el flujo (`CORREOS_LOG_CONTENIDO`, propiedad `barberia.correos.log-contenido`: true en dev, false por defecto; con true fuera de dev la app no arranca); en cualquier otro entorno solo registra el tipo de correo, sin destinatario ni enlace. Si un envío falla, el log lleva solo el tipo de correo y la clase de la excepción.
+El correo se guarda en la cola (ver [Correos](#correos-f1-09)) en la misma transacción que crea el enlace y vence con él: nunca sale un enlace vencido. Si se pide otro o se cambia la contraseña antes de que salga, se descarta. Va solo en texto plano, sin la plantilla con la marca, porque Brevo cambia los enlaces del HTML por otros suyos.
 
-Variables opcionales (ver `application.yml`): `JWT_DURACION` (15m), `JWT_CACHE_VERSION_CREDENCIALES` (30s, máximo 1m: cuánto se guarda en memoria la versión de credenciales para validar access tokens), `REFRESCO_DURACION` (7d), `REFRESCO_DURACION_MAXIMA_SESION` (30d), `REFRESCO_GRACIA` (10s), `REFRESCO_COOKIE_SEGURA` (true; false solo en el perfil dev), `LOGIN_VENTANA` (15m), `LOGIN_MAX_FALLOS_CORREO_IP` (5), `LOGIN_MAX_FALLOS_CORREO` (20), `LOGIN_MAX_FALLOS_IP` (50), `REGISTRO_MAX_POR_IP` (10), `REGISTRO_VENTANA` (1h), `RECUPERACION_VENTANA` (1h), `RECUPERACION_MAX_SOLICITUDES_CORREO` (3), `RECUPERACION_ESPERA_MINIMA_CORREO` (2m), `RECUPERACION_MAX_SOLICITUDES_IP` (10), `RECUPERACION_MAX_ENCOLADAS_POR_MINUTO` (30), `RECUPERACION_MAX_RESTABLECER_IP` (10), `RECUPERACION_LIMPIEZA_CRON` (`0 40 4 * * *`), `CORREOS_LOG_CONTENIDO` (false; true solo con el perfil dev).
+Variables opcionales (ver `application.yml`): `JWT_DURACION` (15m), `JWT_CACHE_VERSION_CREDENCIALES` (30s, máximo 1m: cuánto se guarda en memoria la versión de credenciales para validar access tokens), `REFRESCO_DURACION` (7d), `REFRESCO_DURACION_MAXIMA_SESION` (30d), `REFRESCO_GRACIA` (10s), `REFRESCO_COOKIE_SEGURA` (true; false solo en el perfil dev), `LOGIN_VENTANA` (15m), `LOGIN_MAX_FALLOS_CORREO_IP` (5), `LOGIN_MAX_FALLOS_CORREO` (20), `LOGIN_MAX_FALLOS_IP` (50), `REGISTRO_MAX_POR_IP` (10), `REGISTRO_VENTANA` (1h), `RECUPERACION_VENTANA` (1h), `RECUPERACION_MAX_SOLICITUDES_CORREO` (3), `RECUPERACION_ESPERA_MINIMA_CORREO` (2m), `RECUPERACION_MAX_SOLICITUDES_IP` (10), `RECUPERACION_MAX_ENCOLADAS_POR_MINUTO` (30), `RECUPERACION_MAX_DIARIO_TOTAL` (100), `RECUPERACION_MAX_DIARIO_CORREO` (5), `RECUPERACION_MAX_DIARIO_CORREO_IP` (3), `RECUPERACION_MAX_RESTABLECER_IP` (10), `RECUPERACION_LIMPIEZA_CRON` (`0 40 4 * * *`). Las de correos están en su sección.
 
-### Despliegue
+## Correos (F1-09)
+
+Otro módulo pide un correo con `EnvioCorreos.enviar(...)` dentro de su transacción. Queda en `email_enviado` como `PENDIENTE`, con el contenido cifrado, y una tarea lo manda por la API de Brevo unos segundos después. Si la transacción se revierte, no sale; si se confirma, sobrevive a un reinicio. Al terminar se borra el contenido y queda el registro (tipo, destinatario, cita, estado, intentos, error y fechas) durante **90 días**; una tarea diaria borra lo anterior.
+
+`ENVIADO` significa que Brevo lo aceptó, no que llegara: los rebotes y rechazos posteriores se ven en Brevo, en *Transactional → Logs*.
+
+**Enlaces de un solo uso**: los tipos de correo que lo llevan van en solo texto (`TipoCorreo`, `soloTexto = true`): el de la contraseña y, cuando existan, la invitación del barbero y "Ver mi reserva". Su contenido necesita un párrafo que presente el enlace. Los demás usan la plantilla HTML con la marca. Cada petición a Brevo lleva un solo cuerpo, texto o HTML, como indica su guía.
+
+### Variables
+
+| Variable | |
+| --- | --- |
+| `CORREOS_CLAVE_CIFRADO` | **obligatoria** fuera de `dev`: 32 bytes en Base64 (`openssl rand -base64 32`). Sin ella la app no arranca |
+| `BREVO_API_KEY` | sin ella la app arranca y lo avisa en el log, pero no envía nada: los correos esperan hasta vencer y pasan a `FALLIDO` |
+| `CORREOS_REMITENTE` | correo del remitente verificado en Brevo; obligatorio si hay `BREVO_API_KEY` |
+| `CORREOS_REMITENTE_NOMBRE` | opcional; por defecto, el nombre de la marca |
+| `MARCA_NOMBRE` | opcional (`Barbería`): nombre en la cabecera y el pie de los correos |
+| `BREVO_URL`, `BREVO_TIEMPO_MAXIMO` | opcionales (`https://api.brevo.com/v3`, `10s`). Fuera de `dev`, la URL solo puede ser la de Brevo o `localhost` |
+| `CORREOS_ENVIO_CRON`, `CORREOS_PURGA_CRON` | opcionales (`*/5 * * * * *`: cada 5 s; `0 0 5 * * *`: a las 5:00 de Lima) |
+| `CORREOS_LOG_CONTENIDO` | solo con el perfil `dev` (ahí es true): escribe en el log el correo completo, con su enlace, para probar sin Brevo. Con true fuera de `dev` la app no arranca |
+
+### Configurar Brevo
+
+**Antes del primer envío:**
+
+1. Crear la cuenta, activar la **verificación en dos pasos** y esperar a que Brevo la apruebe para enviar.
+2. En *Settings → Transactional emails → Retention rules*: elegir **Never store previews** y conservar los logs **1 mes** (el mínimo). Por defecto Brevo guarda los logs sin límite. El cambio de las vistas previas no afecta a los correos ya enviados, por eso va antes. Lo que guarde Brevo (destinatario, asunto, eventos) son datos personales que quedan **fuera de nuestra purga de 90 días**: si un cliente pide borrar los suyos, hay que borrarlos también allí.
+3. En *Senders, Domains, IPs*: añadir el dominio propio y autenticarlo con los registros DNS que muestra Brevo (código de Brevo, DKIM y DMARC), y crear el remitente que irá en `CORREOS_REMITENTE`. Un dominio gratuito (gmail.com, outlook.com) no se puede autenticar. Si Brevo pide además un registro SPF, añadir el suyo al SPF que ya tenga el dominio: solo puede haber uno.
+4. En *SMTP & API → API keys*, crear una clave (no una SMTP) y ponerla en `BREVO_API_KEY`. **Tratarla como un secreto de administrador**: permite leer correos enviados y, con un enlace de contraseña, tomar cuentas. Solo en las variables de Railway; si se filtra, borrarla en Brevo y crear otra. Brevo desactiva las claves que pasan 90 días sin usarse.
+5. **IP autorizadas** (*Security → Authorized IPs*): lo preferible es una IP de salida fija para la API (comprobar si el plan de Railway la incluye), autorizarla y activar *Block unknown IP addresses* para las claves de API: así una clave filtrada no sirve desde otro sitio. Las que Brevo autoriza por su cuenta son rangos /24 enteros (256 direcciones), no IP sueltas: revisar la lista, quitar lo que sobre y dejar solo la IP fija. Sin IP fija hay que desactivar ese bloqueo, porque Brevo lo activa por su cuenta tras 30 días sin IP nuevas y dejaría de aceptar los envíos (401) al cambiar la de Railway.
+
+**Prueba con la cuenta real**, pidiendo un enlace de contraseña con una cuenta propia:
+
+- Llega, no cae en spam y el enlace funciona.
+- En el **código fuente del mensaje recibido** (en Gmail, "Mostrar original"), la URL es la nuestra, entera y con su `#token=`, y Brevo no ha añadido una versión HTML con el enlace cambiado. El seguimiento de clics no se puede desactivar en el plan gratuito; que el texto plano se libre de él es lo que hay que confirmar aquí.
+- Brevo acepta la petición con solo `textContent`; al estrenar el primer correo con la plantilla, comprobar lo mismo con solo `htmlContent` y ver su aspecto en Gmail y Outlook.
+
+Plan gratuito: 300 correos al día. Al superarlos, Brevo los acepta igual y retiene hasta 1000 para más tarde (el resto los pierde): aquí constan como `ENVIADO`, pero un enlace de contraseña puede llegar ya vencido. También añade "Sent with Brevo" al pie.
+
+### Fallos y reintentos
+
+| Qué pasa | Qué se hace |
+| --- | --- |
+| Red, tiempo agotado, 5xx, 408, 425, `duplicate_request` | hasta 8 intentos, con esperas de 30 s, 1, 2, 4, 8, 16 y 32 min; después, `FALLIDO` |
+| 429 | el correo se reintenta igual que en la fila anterior, y todo el envío se pausa lo que pida Brevo (`Retry-After`; 30 s si no lo dice, 1 h como mucho), con un aviso en el log |
+| Clave, IP, créditos, cuenta, dominio sin autenticar o URL (401, 402, 403, 404, 405, 407, redirección, o un 400 con uno de esos códigos) | no es culpa del correo: no gasta intentos. Se pausa todo el envío (de 1 a 15 min) con un `ERROR` en el log, y se vuelve a probar. Al reiniciar la API se prueba enseguida |
+| Otro 4xx (por ejemplo, destinatario no válido) | `FALLIDO` sin reintentar |
+| Vence | `FALLIDO`. El enlace de contraseña vence a los 30 min; ningún correo espera más de 24 h |
+| La API se cae a medio envío | a los 2 min se reintenta |
+
+Duplicados: cada correo lleva su id como `idempotencyKey` y Brevo rechaza una repetición durante 30 min. Ese rechazo (`duplicate_parameter`) en un reintento se registra como `ENVIADO`, con una nota en `error`: dice que un intento anterior llegó. Quedan dos casos raros: que llegue dos veces, si Brevo lo aceptó sin que la API lo supiera y el reintento ocurre pasado ese plazo; y que conste como enviado sin haber salido, si Brevo registró la clave y falló después.
+
+Para ver los problemas (el motivo nunca lleva el destinatario ni el contenido):
+
+```sql
+SELECT id, tipo, estado, intentos, error, creado_en FROM email_enviado
+WHERE estado <> 'ENVIADO' ORDER BY creado_en DESC LIMIT 50;
+```
+
+Un `FALLIDO` no se puede reenviar, porque su contenido ya se borró. Corregir la causa y generar el correo de nuevo desde su origen (la contraseña, pidiendo otro enlace).
+
+### Cambiar la clave de cifrado
+
+Los pendientes cifrados con la clave anterior no se pueden leer con la nueva y pasan a `FALLIDO`. Cambiarla cuando no haya ninguno (`SELECT count(*) FROM email_enviado WHERE estado = 'PENDIENTE'`); lo ya enviado no se ve afectado. Si se filtró, cambiarla sin esperar: solo protege lo pendiente, también dentro de las copias de seguridad, y los enlaces de contraseña vencen a los 30 min.
+
+## Despliegue
 - `FRONTEND_URL` es obligatoria fuera del perfil `dev` (desde F1-05): URL `https` del frontend sin `/` final, por ejemplo `https://app.<dominio>`. Sin ella la app no arranca. Se usa en los enlaces de los correos. Debe tener el mismo origen que el que se pone en `CORS_ORIGINS` (mismo esquema, host y puerto).
 - Hosting del frontend: necesita *fallback* de SPA (cualquier ruta, como `/restablecer-contrasena`, sirve `index.html`), y conviene enviar `Referrer-Policy: no-referrer` y una `Content-Security-Policy` (la página de restablecer maneja un token de un solo uso).
+- `CORREOS_CLAVE_CIFRADO` es obligatoria fuera del perfil `dev` (desde F1-09): ver [Correos](#correos-f1-09).
+- `DB_URL` debe llevar `?logServerErrorDetail=false` (o `&logServerErrorDetail=false` si ya tiene otros parámetros), por ejemplo `jdbc:postgresql://<host>:<puerto>/barberia?logServerErrorDetail=false`. Sin él, si una migración falla por los datos, el log de la API puede mostrar una fila con datos de clientes: la conexión de Flyway solo toma la URL.
 - `JWT_SECRET` es obligatorio (mínimo 32 caracteres): sin él, o con el secreto de desarrollo, la app no arranca fuera del perfil `dev`. Tampoco arranca fuera de `dev` con `REFRESCO_COOKIE_SEGURA=false`, ni con el perfil `dev` en Railway (si existe `RAILWAY_ENVIRONMENT`).
 - Frontend y API deben compartir dominio registrable (por ejemplo `app.<dominio>` y `api.<dominio>`): la cookie del refresh token es `SameSite=Strict` y **no** se usará `SameSite=None`. Dos subdominios de `*.up.railway.app` no sirven (es un sufijo público).
 - Tras desplegar, verificar que `request.getRemoteAddr()` da la IP real del cliente detrás del proxy de Railway (la usa el límite de intentos). Se usa `server.forward-headers-strategy: native`; si el proxy no está en los rangos internos por defecto, ajustar `server.tomcat.remoteip.internal-proxies`.

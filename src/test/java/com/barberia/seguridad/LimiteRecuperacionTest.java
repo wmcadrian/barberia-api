@@ -15,8 +15,8 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 class LimiteRecuperacionTest {
 
     private final RelojManual reloj = new RelojManual(Instant.parse("2026-12-04T15:00:00Z"));
-    /** Como en producción: 3 por correo cada hora con 2 min entre ellas, 10 por IP, 30 en total por minuto. */
-    private final LimiteRecuperacion limite = new LimiteRecuperacion(3, Duration.ofMinutes(2), 10, 30, 10,
+    /** Como en producción: 3 por correo cada hora con 2 min entre ellas, 3 por correo e IP cada 24 h, 10 por IP, 30 en total por minuto. */
+    private final LimiteRecuperacion limite = new LimiteRecuperacion(3, Duration.ofMinutes(2), 3, 10, 30, 10,
             Duration.ofHours(1), reloj);
 
     @Test
@@ -43,6 +43,28 @@ class LimiteRecuperacionTest {
         assertThat(limite.reservarSolicitud("a@b.pe", "10.0.1.2")).isFalse();
         reloj.avanzar(Duration.ofSeconds(1));
         assertThat(limite.reservarSolicitud("a@b.pe", "10.0.1.3")).isTrue();
+    }
+
+    @Test
+    void unaIpNoPuedeGastarElTopeDiarioDeOtraPersona() {
+        int aceptadas = 0;
+        for (int hora = 0; hora < 23; hora++) {
+            // Con IPv6 no basta con cambiar de dirección dentro del mismo /64
+            if (limite.reservarSolicitud("a@b.pe", "2001:db8:1:1::" + (hora + 1))) {
+                aceptadas++;
+            }
+            reloj.avanzar(Duration.ofHours(1));
+        }
+        assertThat(aceptadas).isEqualTo(3);
+
+        // El dueño, desde otra IP, todavía puede; y la misma IP puede pedir para otro correo
+        assertThat(limite.reservarSolicitud("a@b.pe", "2001:db8:1:2::1")).isTrue();
+        assertThat(limite.reservarSolicitud("otro@b.pe", "2001:db8:1:1::1")).isTrue();
+        // A las 24 h de la primera se libera una
+        reloj.avanzar(Duration.ofHours(1));
+        assertThat(limite.reservarSolicitud("a@b.pe", "2001:db8:1:1::1")).isTrue();
+        reloj.avanzar(Duration.ofMinutes(2));
+        assertThat(limite.reservarSolicitud("a@b.pe", "2001:db8:1:1::1")).isFalse();
     }
 
     @Test

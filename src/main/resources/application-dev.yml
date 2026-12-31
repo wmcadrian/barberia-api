@@ -20,5 +20,7 @@ barberia:
   frontend:
     url: ${FRONTEND_URL:http://localhost:4200}
   correos:
-    # Sin proveedor de correo (hasta F1-09): el correo completo, con su enlace, sale en el log.
+    # El correo completo, con su enlace, sale en el log: no hace falta Brevo para desarrollar.
     log-contenido: ${CORREOS_LOG_CONTENIDO:true}
+    # Solo para desarrollo local. En cualquier otro entorno CORREOS_CLAVE_CIFRADO es obligatoria.
+    clave-cifrado: ${CORREOS_CLAVE_CIFRADO:c29sby1kZXNhcnJvbGxvLW5vLXVzYXItZW4tcHJvZC4=}

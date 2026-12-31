@@ -10,8 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.barberia.TestcontainersConfiguration;
-import com.barberia.correos.CorreoSaliente;
 import com.barberia.correos.CorreosDePrueba;
+import com.barberia.correos.CorreosDePrueba.CorreoRecibido;
 import com.barberia.correos.TipoCorreo;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -75,6 +75,9 @@ class RecuperacionContrasenaTest {
     PasswordEncoder encoder;
 
     @Autowired
+    UsuarioRepository usuarios;
+
+    @Autowired
     CorreosDePrueba correos;
 
     @Autowired
@@ -101,9 +104,9 @@ class RecuperacionContrasenaTest {
                 .andExpect(jsonPath("$.mensaje").value(RecuperacionService.MENSAJE_SOLICITUD));
         esperarCola();
 
-        List<CorreoSaliente> enviados = correos.enviadosA(email);
+        List<CorreoRecibido> enviados = correos.enviadosA(email);
         assertThat(enviados).hasSize(1);
-        CorreoSaliente correo = enviados.getFirst();
+        CorreoRecibido correo = enviados.getFirst();
         assertThat(correo.tipo()).isEqualTo(TipoCorreo.RECUPERAR_CONTRASENA);
         assertThat(correo.asunto()).isEqualTo(RecuperacionService.ASUNTO);
         assertThat(correo.texto()).contains(PREFIJO_ENLACE).contains("30 minutos");
@@ -166,6 +169,71 @@ class RecuperacionContrasenaTest {
     }
 
     // --- restablecer ---
+
+    @Test
+    void restablecerDescartaElCorreoQueAunNoSalio() throws Exception {
+        String email = correoNuevo();
+        crearUsuario(email, "CLIENTE");
+        String token = pedirEnlace(email);
+
+        restablecer(token, NUEVA).andExpect(status().isNoContent());
+
+        assertThat(correos.enviadosA(email)).isEmpty();
+        assertThat(jdbc.queryForMap("SELECT estado, contenido FROM email_enviado WHERE destinatario = ?", email))
+                .containsEntry("estado", "FALLIDO").containsEntry("contenido", null);
+    }
+
+    @Test
+    void alSuperarElTopeDiarioPorCorreoNoSeCreaEnlaceYElAnteriorSigueValiendo(CapturedOutput salida) throws Exception {
+        String email = correoNuevo();
+        UUID id = crearUsuario(email, "CLIENTE");
+        for (int i = 0; i < 5; i++) {
+            recuperacion.procesarSolicitud(email);
+            // Como si ya hubiera salido: los que se descartan sin intentarse no cuentan
+            jdbc.update("UPDATE email_enviado SET intentos = 1 WHERE destinatario = ?", email);
+        }
+        String ultimo = token(correos.enviadosA(email).getLast());
+
+        assertThat(respuestaSolicitud(email)).isEqualTo(respuestaSolicitud(correoNuevo()));
+        esperarCola();
+        recuperacion.procesarSolicitud(email);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM email_enviado WHERE destinatario = ?", Integer.class, email))
+                .isEqualTo(5);
+        assertThat(salida.getAll()).containsOnlyOnce("alcanzado por el usuario " + id).doesNotContain(email);
+        restablecer(ultimo, NUEVA).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void unRegistroDuplicadoNoDejaElCorreoEnElLog(CapturedOutput salida) {
+        String email = correoNuevo();
+        crearUsuario(email, "CLIENTE");
+
+        // Lo que pasa cuando dos registros con el mismo correo llegan a la vez y el índice único rechaza el segundo
+        assertThatThrownBy(() -> usuarios.saveAndFlush(new Usuario(email, "x", Rol.CLIENTE)))
+                .hasStackTraceContaining("ux_usuario_email")
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain(email));
+
+        assertThat(salida.getAll()).contains("ux_usuario_email").doesNotContain(email);
+    }
+
+    @Test
+    void siNoSePuedeEncolarElCorreoElEnlaceAnteriorSigueValiendo(CapturedOutput salida) throws Exception {
+        String email = correoNuevo();
+        UUID id = crearUsuario(email, "CLIENTE");
+        String token = pedirEnlace(email);
+        jdbc.execute("ALTER TABLE email_enviado ADD CONSTRAINT ck_prueba CHECK (destinatario <> '" + email + "') NOT VALID");
+        try {
+            assertThatThrownBy(() -> recuperacion.procesarSolicitud(email)).isInstanceOf(RuntimeException.class);
+        } finally {
+            jdbc.execute("ALTER TABLE email_enviado DROP CONSTRAINT ck_prueba");
+        }
+        assertThat(salida.getAll()).contains("ck_prueba").doesNotContain(email);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM token_recuperacion WHERE usuario_id = ?", Integer.class, id))
+                .isEqualTo(1);
+        restablecer(token, NUEVA).andExpect(status().isNoContent());
+    }
 
     @Test
     void restablecerCambiaLaContrasenaYNoIniciaSesion() throws Exception {
@@ -285,6 +353,8 @@ class RecuperacionContrasenaTest {
         recuperacion.procesarSolicitud(email);
         String segundo = token(correos.enviadosA(email).getLast());
         assertThat(segundo).isNotEqualTo(primero);
+        // El correo con el enlace invalidado, que aún no había salido, ya no se enviará
+        assertThat(correos.enviadosA(email)).hasSize(1);
 
         restablecer(primero, NUEVA)
                 .andExpect(status().isBadRequest())
@@ -407,7 +477,7 @@ class RecuperacionContrasenaTest {
         });
         esperarCola();
 
-        assertThat(salida.getOut()).contains("Falló el envío de un correo RECUPERAR_CONTRASENA")
+        assertThat(salida.getOut()).contains("No se pudo preparar un correo RECUPERAR_CONTRASENA")
                 .contains("java.lang.IllegalStateException")
                 .doesNotContain("secreto-del-log@barberia.test");
     }
@@ -605,7 +675,7 @@ class RecuperacionContrasenaTest {
         return n != null && n > 0;
     }
 
-    private static String token(CorreoSaliente correo) {
+    private static String token(CorreoRecibido correo) {
         Matcher m = TOKEN.matcher(correo.texto());
         assertThat(m.find()).as("el correo lleva el enlace").isTrue();
         return m.group(1);

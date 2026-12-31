@@ -6,6 +6,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.barberia.copias.EntornoCopias.Resultado;
+import com.barberia.correos.ContenidoCorreo;
+import com.barberia.correos.CorreoSaliente;
+import com.barberia.correos.EnvioCorreos;
+import com.barberia.correos.PurgaCorreos;
+import com.barberia.correos.TipoCorreo;
 import java.util.List;
 import java.util.Map;
 import org.flywaydb.core.Flyway;
@@ -23,6 +28,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * F1-08: ciclo completo. Se copia una base con datos, se restaura en otra nueva y la API arranca sobre
@@ -61,6 +67,15 @@ class RestauracionCopiaTest {
     @Autowired
     MockMvc mvc;
 
+    @Autowired
+    EnvioCorreos correos;
+
+    @Autowired
+    PurgaCorreos purgaCorreos;
+
+    @Autowired
+    TransactionTemplate transaccion;
+
     @DynamicPropertySource
     static void copiarYRestaurar(DynamicPropertyRegistry propiedades) {
         entorno = EntornoCopias.obtener();
@@ -92,7 +107,7 @@ class RestauracionCopiaTest {
                         "Citas: 1", "Auditoría: 1", "Restauración completa y comprobada")
                 .doesNotContain("ana@prueba.pe");
 
-        propiedades.add("spring.datasource.url", () -> entorno.urlJdbc(RESTAURADA));
+        propiedades.add("spring.datasource.url", () -> entorno.urlJdbc(RESTAURADA) + "?logServerErrorDetail=false");
         propiedades.add("spring.datasource.username", () -> "barberia_api");
         propiedades.add("spring.datasource.password", () -> EntornoCopias.CLAVE_PRUEBA);
         propiedades.add("spring.flyway.user", () -> "barberia_owner");
@@ -134,6 +149,36 @@ class RestauracionCopiaTest {
         assertThatThrownBy(() -> entorno.ejecutarSql("barberia_owner", RESTAURADA, "DELETE FROM auditoria"))
                 .hasStackTraceContaining("solo inserción");
         assertThat(jdbc.queryForObject("SELECT purgar_auditoria()", Long.class)).isZero();
+    }
+
+    /** F1-09: los valores de una fila rechazada (correos de clientes) no llegan al error ni al log de PostgreSQL. */
+    @Test
+    void unErrorDeLaBaseNoMuestraLaFilaNiEnLaConexionDeLaApiNiEnLaDeFlyway() {
+        String insertar = "INSERT INTO cliente (email, nombre, telefono) VALUES (?, 'X', 'mal')";
+        JdbcTemplate deFlyway = new JdbcTemplate(flyway.getConfiguration().getDataSource());
+        assertThat(deFlyway.queryForObject("SELECT current_user", String.class)).isEqualTo("barberia_owner");
+        for (JdbcTemplate conexion : List.of(jdbc, deFlyway)) {
+            assertThatThrownBy(() -> conexion.update(insertar, "privado@prueba.pe"))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("violates check constraint")
+                    .satisfies(e -> assertThat(e.getMessage()).doesNotContain("privado@prueba.pe"));
+            assertThat(conexion.queryForObject("SHOW log_error_verbosity", String.class)).isEqualTo("terse");
+        }
+        assertThat(entorno.logDeLaBase()).contains("violates check constraint").doesNotContain("privado@prueba.pe");
+    }
+
+    /** F1-09: la cola de correos no necesita más permisos que los de cualquier tabla. */
+    @Test
+    void laApiEncolaDescartaYPurgaCorreosConSuRolDeProduccion() {
+        String email = "ana@prueba.pe";
+        transaccion.executeWithoutResult(t -> correos.enviar(new CorreoSaliente(TipoCorreo.RECUPERAR_CONTRASENA, email,
+                "Asunto", ContenidoCorreo.titulado("Título"))));
+        assertThat(jdbc.queryForList("SELECT id FROM email_enviado WHERE estado = 'PENDIENTE' FOR UPDATE SKIP LOCKED")).hasSize(1);
+        assertThat(transaccion.<Integer>execute(t -> correos.descartarPendientes(TipoCorreo.RECUPERAR_CONTRASENA, email)))
+                .isEqualTo(1);
+        jdbc.update("UPDATE email_enviado SET creado_en = now() - interval '91 days'");
+
+        assertThat(purgaCorreos.purgar()).isEqualTo(1);
     }
 
     @Test

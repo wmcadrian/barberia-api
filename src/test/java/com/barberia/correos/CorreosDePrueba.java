@@ -1,23 +1,45 @@
 package com.barberia.correos;
 
-import java.util.ArrayList;
+import java.security.GeneralSecurityException;
 import java.util.List;
-import org.springframework.context.annotation.Primary;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
-/** Doble de prueba de {@link EnvioCorreos}: guarda los correos en memoria para leerlos en las pruebas. */
+/** Lee los correos que están en la cola (descifrados), para las pruebas de los módulos que los piden. */
 @Component
-@Primary
-public class CorreosDePrueba implements EnvioCorreos {
+public class CorreosDePrueba {
 
-    private final List<CorreoSaliente> enviados = new ArrayList<>();
-
-    @Override
-    public synchronized void enviar(CorreoSaliente correo) {
-        enviados.add(correo);
+    public record CorreoRecibido(TipoCorreo tipo, String destinatario, String asunto, String texto, String html) {
     }
 
-    public synchronized List<CorreoSaliente> enviadosA(String destinatario) {
-        return enviados.stream().filter(c -> c.destinatario().equalsIgnoreCase(destinatario)).toList();
+    private final EmailEnviadoRepository correos;
+    private final CifradorCorreos cifrador;
+    private final JsonMapper json;
+    private final JdbcTemplate jdbc;
+
+    CorreosDePrueba(EmailEnviadoRepository correos, CifradorCorreos cifrador, JsonMapper json, JdbcTemplate jdbc) {
+        this.correos = correos;
+        this.cifrador = cifrador;
+        this.json = json;
+        this.jdbc = jdbc;
+    }
+
+    /** Los que siguen pendientes de enviar, del más antiguo al más reciente. */
+    public List<CorreoRecibido> enviadosA(String destinatario) {
+        return jdbc.queryForList("SELECT id FROM email_enviado WHERE lower(destinatario) = lower(?) "
+                        + "AND estado = 'PENDIENTE' ORDER BY creado_en", UUID.class, destinatario)
+                .stream().map(id -> leer(correos.findById(id).orElseThrow())).toList();
+    }
+
+    private CorreoRecibido leer(EmailEnviado e) {
+        try {
+            MensajeCorreo m = json.readValue(cifrador.descifrar(e.getContenido(), e.getId(), e.getTipo(),
+                    e.getDestinatario()), MensajeCorreo.class);
+            return new CorreoRecibido(e.getTipo(), e.getDestinatario(), m.asunto(), m.texto(), m.html());
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 }

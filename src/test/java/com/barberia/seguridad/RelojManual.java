@@ -7,15 +7,15 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 /** Reloj de prueba que solo avanza cuando se le pide. */
-final class RelojManual extends Clock {
+public final class RelojManual extends Clock {
 
     private volatile Instant ahora;
 
-    RelojManual(Instant inicio) {
+    public RelojManual(Instant inicio) {
         this.ahora = inicio;
     }
 
-    void avanzar(Duration d) {
+    public void avanzar(Duration d) {
         ahora = ahora.plus(d);
     }
 

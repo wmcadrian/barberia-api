@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component;
  * F1-05: procesa en segundo plano las solicitudes de enlace para restablecer la contraseña.
  *
  * Así la respuesta HTTP tarda lo mismo exista o no la cuenta: buscarla, crear el enlace y
- * enviar el correo (con F1-09, una llamada a Brevo) pasan después de responder.
+ * encolar el correo pasan después de responder. No sobra con la cola de correos de F1-09: aquella guarda
+ * los correos y esta evita que el trabajo previo (que solo existe si hay cuenta) se note en la respuesta.
  *
  * Un solo hilo y una cola acotada: las tareas se procesan en orden, una a la vez. Si la cola
  * se llena (lo que ya impiden los límites de {@link LimiteRecuperacion}) la solicitud se
@@ -42,11 +43,11 @@ public class ColaRecuperacion {
                 try {
                     tarea.run();
                 } catch (RuntimeException e) {
-                    log.error("Falló el envío de un correo {}: {}", tipo, e.getClass().getName());
+                    log.error("No se pudo preparar un correo {}: {}", tipo, e.getClass().getName());
                 }
             });
         } catch (RejectedExecutionException e) {
-            log.warn("Cola de correos {} llena: se descartó una solicitud", tipo);
+            log.warn("Cola de solicitudes {} llena: se descartó una solicitud", tipo);
         }
     }
 

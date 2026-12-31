@@ -199,6 +199,10 @@ y el usuario administrador (superusuario) de la base.
    CREATE ROLE barberia_owner  LOGIN PASSWORD '<contraseña-dueño>';
    CREATE ROLE barberia_api    LOGIN PASSWORD '<contraseña-api>';
    CREATE ROLE barberia_copias LOGIN PASSWORD '<contraseña-copias>';
+   -- Sin los valores de las filas rechazadas (datos de clientes) en el log de PostgreSQL.
+   ALTER ROLE barberia_owner  SET log_error_verbosity = 'terse';
+   ALTER ROLE barberia_api    SET log_error_verbosity = 'terse';
+   ALTER ROLE barberia_copias SET log_error_verbosity = 'terse';
    GRANT SET ON PARAMETER barberia.purga_auditoria TO barberia_owner;
    ```
 
@@ -265,6 +269,20 @@ y el usuario administrador (superusuario) de la base.
    DELETE FROM token_recuperacion;
    ```
 
+   Después, **aparte** (otra ejecución, para que un fallo aquí no deshaga lo anterior), descartar los correos pendientes,
+   que seguramente ya salieron. En una copia anterior a la migración 9 no hace nada: esos los cierra la propia migración.
+
+   ```sql
+   DO $$
+   BEGIN
+       IF EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'email_enviado' AND column_name = 'contenido') THEN
+           UPDATE email_enviado SET estado = 'FALLIDO', contenido = NULL, error = 'Descartado al restaurar una copia'
+           WHERE estado = 'PENDIENTE';
+       END IF;
+   END $$;
+   ```
+
    Y cambiar `JWT_SECRET` en la API. Es necesario: un token emitido después de la copia puede llevar justo la versión que
    queda tras sumar 1, y solo el secreto nuevo lo invalida.
 
@@ -273,7 +291,7 @@ y el usuario administrador (superusuario) de la base.
    Lo ocurrido después de la copia no está: citas, pagos, cambios de contraseña y también los datos que un cliente
    haya pedido borrar, que hay que volver a borrar.
 
-6. Cambiar `DB_URL` de la API a la base nueva (y sus usuarios y contraseñas, si el servidor es nuevo) y desplegar. Comprobar
+6. Cambiar `DB_URL` de la API a la base nueva (y sus usuarios y contraseñas, si el servidor es nuevo), conservando `?logServerErrorDetail=false`, y desplegar. Comprobar
    `/actuator/health`, iniciar sesión como admin y mirar las citas del día. En la tarea de copias, cambiar también
    `PGDATABASE` y, si el servidor es nuevo, `PGHOST`, `PGPORT` y `PGPASSWORD`; después ejecutarla a mano.
 
@@ -282,6 +300,9 @@ y el usuario administrador (superusuario) de la base.
 ### Registro de pruebas de restauración
 
 Repetir la prueba (pasos 1 a 4, y borrar después la base de prueba) cada tres meses y tras cambiar la versión de PostgreSQL.
+
+**En un ensayo, no arrancar la API con `BREVO_API_KEY`**: enviaría a clientes reales los correos que la copia traiga
+pendientes. Si hace falta la clave, aplicar antes el descarte de pendientes del paso 5.
 
 | Fecha | Entorno | Resultado | Duración |
 | --- | --- | --- | --- |

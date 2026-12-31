@@ -75,7 +75,7 @@ Endpoints: `POST /api/publico/auth/recuperar-contrasena` y `/restablecer-contras
 Al restablecer se cierran todas las sesiones al momento (versión de credenciales en el JWT y en los refresh tokens) y se vuelve al login.
 
 Pendientes (no bloquean la historia):
-- **Envío real del correo**: hoy el correo solo se escribe en el log en `dev`; en producción no se envía nada hasta F1-09 (Brevo). Al hacer F1-09, no registrar mensajes de excepción del cliente HTTP (pueden llevar el destinatario).
+- **Envío real del correo**: programado en F1-09; falta la cuenta de Brevo. Desde F1-09 hay además topes de 24 h: 100 en total, 5 por destinatario y 3 por correo + IP.
 - **Despliegue (F1-01)**: `FRONTEND_URL` (https, obligatoria fuera de dev) con el mismo origen que `CORS_ORIGINS`; añadirla a `.env.example`. El hosting del frontend necesita fallback de SPA y conviene `Referrer-Policy: no-referrer` y CSP.
 - **Abuso de los límites** (auditoría, Bajo): con muchas IP se puede agotar el cupo global de 30 solicitudes/min o adelantarse con 3 solicitudes al correo de una víctima; añadir alerta/métrica sobre los descartes.
 - **Una sola instancia**: la caché de versión de credenciales (30 s) y los límites viven en memoria; fijar 1 réplica en Railway o pasar a estado compartido.
@@ -129,12 +129,22 @@ Pendientes:
 - **PostgreSQL 17**: la base de Railway debe ser de esa versión; al subirla, cambiar también el cliente en `copias/Dockerfile`.
 - **Tokens nuevos**: cuando se usen `token_gestion` y `token_acceso` (fase 3), añadirlos al paso de invalidar sesiones de la restauración.
 
-### F1-09 · Correos por API · A8 · M · Pendiente
+### F1-09 · Correos por API · A8 · M · En curso
 Como sistema, quiero enviar correos por API, para avisar a clientes y barberos.
-- [ ] Integración con Brevo (plan gratuito para pruebas) — *necesita la API key de Adrian*
-- [ ] Reintento ante fallos
-- [ ] Cada envío queda registrado
-- [ ] Plantilla base con la marca
+- [ ] Integración con Brevo (plan gratuito para pruebas) — *programada y probada contra un Brevo simulado; falta la cuenta, la API key y el dominio de Adrian para probarla de verdad*
+- [x] Reintento ante fallos — *hasta 8 intentos con espera creciente; los pendientes se guardan cifrados y sobreviven a un reinicio*
+- [x] Cada envío queda registrado — *tabla `email_enviado`; por decisión del usuario se borra a los 90 días*
+- [x] Plantilla base con la marca — *diseño del prototipo, nombre "Barbería" configurable (`MARCA_NOMBRE`) y sin logo; ningún correo la usa todavía*
+
+Decisión del usuario: el correo de contraseña va solo en texto, porque Brevo reescribe los enlaces del HTML para contar clics. Cada `TipoCorreo` nuevo debe elegir: con enlace de un solo uso (F2-02, F3-18), en solo texto.
+
+Pendientes:
+- **Antes del primer envío real** (README, "Configurar Brevo"): "Never store previews", verificación en dos pasos, IP autorizadas, y dominio con SPF/DKIM. La `BREVO_API_KEY` permite leer los correos enviados: es un secreto de nivel administrador.
+- **Prueba con Brevo real**: que el enlace llegue sin reescribir y con su `#token=`, que acepte un solo tipo de cuerpo, y el aspecto en Gmail y Outlook.
+- **`.env.example`**: añadir las variables nuevas (lo hace Adrian; el texto está en el resumen de la historia). `CORREOS_CLAVE_CIFRADO` es obligatoria fuera de `dev`, y la `DB_URL` de producción debe acabar en `?logServerErrorDetail=false`.
+- **Abuso del tope diario**: con dos o más IP todavía se puede dejar a alguien sin recuperar su contraseña hasta 24 h; la solución de fondo es verificar el correo al registrarse.
+- **F3-18**: poder descartar los correos pendientes de una sola cita, no todos los del cliente.
+- **Borrado de clientes**: Brevo guarda datos aparte; al borrar un cliente habrá que borrarlos también allí.
 
 ### F1-10 · Archivos fuera de la base de datos · Técnico · S · Pendiente
 Como sistema, quiero guardar imágenes fuera de la base de datos, para manejar QR, fotos y capturas.

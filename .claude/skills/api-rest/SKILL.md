@@ -73,6 +73,8 @@ Enlaces por correo con token de un solo uso: token de `TokenOpaco` (256 bits), e
 y la URL base del frontend sale de `barberia.frontend.url` (`FRONTEND_URL`). Los correos se mandan por la
 interfaz `correos.EnvioCorreos`; nunca se escribe su texto en logs fuera del perfil dev (`CORREOS_LOG_CONTENIDO`), y si
 falla un envío solo se registra el tipo de correo y la clase de la excepción (ni mensaje ni destinatario).
+Recuperar contraseña tiene además topes de 24 h (F1-09), todos con el mismo 202 silencioso: 3 por correo + IP, 5 por
+destinatario y 100 en total. Los correos con enlace de un solo uso van en solo texto (`TipoCorreo`, `soloTexto = true`).
 
 Cookie de refresco: nombre `__Secure-refresco_sesion` (en dev sin Secure: `refresco_sesion`), `HttpOnly`,
 `Secure`, `SameSite=Strict`, `Path=/api/publico/auth`. El valor nunca va en el JSON; el frontend la manda

@@ -136,6 +136,9 @@ final class EntornoCopias {
                 CREATE ROLE barberia_owner LOGIN PASSWORD '%1$s';
                 CREATE ROLE barberia_api LOGIN PASSWORD '%1$s';
                 CREATE ROLE barberia_copias LOGIN PASSWORD '%1$s';
+                ALTER ROLE barberia_owner SET log_error_verbosity = 'terse';
+                ALTER ROLE barberia_api SET log_error_verbosity = 'terse';
+                ALTER ROLE barberia_copias SET log_error_verbosity = 'terse';
                 GRANT CONNECT ON DATABASE barberia TO barberia_owner, barberia_api, barberia_copias;
                 ALTER SCHEMA public OWNER TO barberia_owner;
                 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -166,6 +169,10 @@ final class EntornoCopias {
                 ALTER DEFAULT PRIVILEGES FOR ROLE barberia_owner IN SCHEMA public GRANT SELECT ON SEQUENCES TO barberia_copias;
                 GRANT SELECT ON flyway_schema_history TO sin_permiso;
                 """);
+    }
+
+    String logDeLaBase() {
+        return postgres.getLogs();
     }
 
     String urlJdbc(String base) {
