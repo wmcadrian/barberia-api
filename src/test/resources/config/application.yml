@@ -11,6 +11,13 @@ barberia:
     envio-cron: "-"
     brevo:
       api-key: ""
+  archivos:
+    # Sin almacenamiento: cada prueba de archivos usa su propio S3 simulado.
+    s3:
+      endpoint: ""
+      bucket: ""
+      access-key-id: ""
+      secret-access-key: ""
   recuperacion:
     # Todas las pruebas comparten el contador global por minuto: alto para que no se crucen.
     # El límite global se prueba aparte con su propio contador (LimiteRecuperacionTest).

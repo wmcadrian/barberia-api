@@ -8,7 +8,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * Punto de entrada del backend.
  *
  * Monolito modular: cada paquete de primer nivel bajo com.barberia es un módulo
- * (citas, pagos, barberos, clientes, correos, configuracion, auditoria, seguridad).
+ * (citas, pagos, barberos, clientes, correos, archivos, configuracion, auditoria, seguridad).
  * Un módulo solo expone lo que está en su raíz; los subpaquetes "internal" no se
  * usan desde otros módulos.
  */

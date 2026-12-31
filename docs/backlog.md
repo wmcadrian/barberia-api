@@ -146,11 +146,21 @@ Pendientes:
 - **F3-18**: poder descartar los correos pendientes de una sola cita, no todos los del cliente.
 - **Borrado de clientes**: Brevo guarda datos aparte; al borrar un cliente habrá que borrarlos también allí.
 
-### F1-10 · Archivos fuera de la base de datos · Técnico · S · Pendiente
+### F1-10 · Archivos fuera de la base de datos · Técnico · S · En curso
 Como sistema, quiero guardar imágenes fuera de la base de datos, para manejar QR, fotos y capturas.
-- [ ] Subida a R2 con URLs prefirmadas — *necesita la cuenta de Cloudflare R2 de Adrian*
-- [ ] Valida tipo de archivo y tamaño máximo
-- [ ] Las capturas de pago se borran 30 días después de la cita
+- [ ] Subida a R2 con URLs prefirmadas — *programado y probado contra un S3 simulado; falta la cuenta de Cloudflare R2 de Adrian y probarlo allí*
+- [x] Valida tipo de archivo y tamaño máximo — *JPG, PNG y WebP de hasta 5 MB; se comprueban el tamaño y los primeros bytes reales, no solo lo declarado*
+- [x] Las capturas de pago se borran 30 días después de la cita — *tarea diaria; probada con datos insertados a mano, porque el flujo de pago llega en F3-04*
+
+Decisiones del usuario:
+- Imágenes de hasta 5 MB, solo JPG, PNG o WebP; las HEIC se rechazan con un mensaje claro.
+- La captura de un pago solo la ven el barbero de la cita y el admin, con enlaces de pocos minutos; el cliente no.
+- Los 30 días cuentan desde la fecha de la cita, también si se canceló.
+
+Todavía no hay endpoints ni pantallas: los añaden F2-02 (foto y QR) y F3-04/F3-05 (capturas) con el servicio `ArchivosService`. Cómo usarlo: sección Imágenes del skill `api-rest` de `barberia-api`.
+
+Pendientes:
+- **R2 real**: crear un bucket y un token distintos de los de las copias (F1-08), poner las variables `ARCHIVOS_S3_*` en Railway y completar la lista "Prueba con R2 real" del README de `barberia-api`.
 
 ### F1-11 · Componentes base en Angular · Técnico · M · Hecho
 Como desarrollador, quiero los componentes base en Angular, para construir todas las pantallas con el mismo diseño.
@@ -178,7 +188,7 @@ Como admin, quiero gestionar los servicios, para que el cliente elija qué reser
 
 ### F2-02 · Barberos con su Yape · A4 · L · Pendiente
 Como admin, quiero registrar a los barberos con su Yape, para que puedan recibir reservas y adelantos.
-- [ ] Nombre, foto opcional, especialidad, servicios, número de Yape y QR
+- [ ] Nombre, foto opcional, especialidad, servicios, número de Yape y QR — *por decidir: quitar la ubicación GPS de la foto antes de subirla, porque será pública (visto en F1-10)*
 - [ ] El barbero recibe una invitación por email para crear su contraseña
 - [ ] Sin Yape no aparece en la reserva en línea
 - [ ] No se puede desactivar a un barbero con citas futuras
@@ -256,7 +266,7 @@ Como cliente, quiero que mi horario quede separado mientras pago, para no perder
 ### F3-04 · Pagar el adelanto por Yape · P · M · Pendiente
 Como cliente, quiero pagar el adelanto por Yape y enviar el número de operación, para confirmar mi cita.
 - [ ] Muestra el QR y el número de Yape del barbero asignado y el monto exacto (S/ 10)
-- [ ] Número de operación obligatorio y único en el sistema; captura opcional
+- [ ] Número de operación obligatorio y único en el sistema; captura opcional — *limitar cuántas subidas se piden por cita y por IP: el servicio de F1-10 no lo hace*
 - [ ] Puede corregir el número mientras el pago esté por validar
 - [ ] Muestra el código de reserva y "Buscar mi reserva"
 - [ ] Los cambios quedan en la auditoría (F1-07)
@@ -265,6 +275,7 @@ Como cliente, quiero pagar el adelanto por Yape y enviar el número de operació
 Como barbero, quiero validar los pagos que recibo, para confirmar las citas.
 - [ ] Recibe un email y ve el aviso en su agenda
 - [ ] Ve monto, número de operación y captura
+- [ ] La captura solo la ven el barbero de la cita y el admin; otro barbero o el cliente reciben 404 (decidido en F1-10)
 - [ ] Valida, o marca "Pago observado" con motivo
 - [ ] Plazo de 2 h dentro del horario de atención, o hasta el inicio de la cita; si vence, se avisa al admin
 - [ ] Los cambios quedan en la auditoría (F1-07)

@@ -40,6 +40,25 @@ El `detail` va en español y es lo que muestra el frontend.
 
 - 429 por demasiados intentos (login, registro, recuperar contraseña por IP, restablecer): lleva la cabecera `Retry-After` (segundos) y un `detail` en español. Excepción: un límite que revelaría algo de una cuenta o de un correo (p. ej. recuperar contraseña por correo) no da 429, sino la misma respuesta de éxito sin hacer nada.
 
+## Imágenes
+Nunca pasan por la API: se suben y se ven con URLs prefirmadas de `archivos.ArchivosService` (F1-10). Dos endpoints por
+subida, en el módulo dueño del dato (barberos, pagos): pedir (`{ tipoContenido, tamano }` → 201 `{ id, url, metodo, cabeceras,
+venceEn }`) y confirmar o guardar con ese `id` (`confirmar` fuera de la transacción; `vincular` dentro).
+- **`ArchivosService` no comprueba permisos: lo hace siempre quien lo llama**, antes de pedir una subida o un enlace.
+  La captura de un pago (`CAPTURA_PAGO`) solo la ven **el barbero de esa cita y el admin**; el cliente no.
+- Un **único punto de acceso** a las capturas (un solo método del service de pagos), que filtre por el barbero de la cita según
+  el token; el admin ve todas. Para los demás barberos, 404, como si no existiera.
+- `dueno` (id del barbero o de la cita) sale del token o del enlace de gestión ya comprobado, **nunca del cuerpo**. Si un admin
+  edita a un barbero, del id de la ruta, tras comprobar que existe.
+- Si puede pedir subidas alguien sin cuenta (F3-04), limitarlas por cita y por IP: el servicio no lo hace.
+- `descartar` la clave anterior al reemplazar un archivo y **antes de borrar la fila** que la guarda. Ojo: borrar una `cita` borra en
+  cascada sus `pago_adelanto`, y con ellos la clave de la captura.
+- Solo se comprueban los primeros bytes: el resto del archivo puede ser cualquier cosa. Estas imágenes se sirven siempre desde
+  R2, **nunca desde el dominio de la web ni a través de la API**.
+- La petición nunca trae la clave de un archivo, solo el `id` de la subida. La clave tampoco va en el JSON.
+- No escribir en el log las URLs prefirmadas: valen como permiso.
+- Errores: 400 archivo no válido, 404 subida desconocida o ajena, 409 sin subir, vencida o ya usada, 503 sin almacenamiento.
+
 ## Autenticación
 `Authorization: Bearer <token>`. El access token (HS256, 15 min) lleva solo `sub` = id de usuario, `roles` y `vc`
 (versión de credenciales: si no coincide con `usuario.version_credenciales`, 401; ver `VersionCredenciales`)

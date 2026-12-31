@@ -30,8 +30,8 @@ spring:
   task:
     scheduling:
       pool:
-        # Con un solo hilo, un Brevo lento retrasaría las tareas diarias de limpieza.
-        size: 2
+        # Con menos hilos, un Brevo o un R2 lentos retrasarían a las demás tareas.
+        size: 3
 
 server:
   port: ${PORT:8080}
@@ -128,3 +128,20 @@ barberia:
     envio-cron: ${CORREOS_ENVIO_CRON:*/5 * * * * *}
     # Purga diaria del registro de correos de más de 90 días (hora de Lima).
     purga-cron: ${CORREOS_PURGA_CRON:0 0 5 * * *}
+  archivos:
+    # F1-10: bucket privado de Cloudflare R2 para fotos, QR y capturas de pago. Las cuatro variables o ninguna: sin ellas
+    # la app arranca, pero todo lo que use imágenes responde 503. Distintos de los de las copias de seguridad.
+    s3:
+      # https://<ID_DE_CUENTA>.r2.cloudflarestorage.com, sin el nombre del bucket.
+      endpoint: ${ARCHIVOS_S3_ENDPOINT:}
+      bucket: ${ARCHIVOS_S3_BUCKET:}
+      access-key-id: ${ARCHIVOS_S3_ACCESS_KEY_ID:}
+      secret-access-key: ${ARCHIVOS_S3_SECRET_ACCESS_KEY:}
+      # Límite de cada operación, reintentos incluidos (entre 100ms y 30s).
+      tiempo-maximo: ${ARCHIVOS_S3_TIEMPO_MAXIMO:10s}
+    # Cuántas filas se leen de una vez en las dos tareas de abajo.
+    lote: 100
+    # Cada hora: borra subidas abandonadas (más de 24 h) y archivos reemplazados.
+    limpieza-cron: ${ARCHIVOS_LIMPIEZA_CRON:0 15 * * * *}
+    # Purga diaria de las capturas de pago, 30 días después de la cita (hora de Lima).
+    purga-capturas-cron: ${ARCHIVOS_PURGA_CAPTURAS_CRON:0 10 5 * * *}

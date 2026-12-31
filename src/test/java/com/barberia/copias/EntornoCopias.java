@@ -1,5 +1,6 @@
 package com.barberia.copias;
 
+import com.barberia.ServidorS3;
 import com.github.dockerjava.api.command.InspectContainerResponse;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -18,7 +19,6 @@ import org.testcontainers.containers.ExecConfig;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.startupcheck.StartupCheckStrategy;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.lifecycle.Startables;
@@ -87,16 +87,9 @@ final class EntornoCopias {
             .withPassword(CLAVE_PRUEBA)
             .withNetwork(red)
             .withNetworkAliases("desechable");
-    private final GenericContainer<?> almacen = new GenericContainer<>(DockerImageName.parse(
-            "versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158"))
-            .withEnv(Map.of("ROOT_ACCESS_KEY", S3_CLAVE, "ROOT_SECRET_KEY", S3_SECRETO, "VGW_ALLOW_ANY_REGION", "true"))
-            // El almacenamiento es una carpeta: una subcarpeta es un bucket.
-            .withCopyToContainer(Transferable.of(""), "/tmp/datos/" + BUCKET + "/.inicio")
-            .withCommand("posix", "/tmp/datos")
+    private final ServidorS3 almacen = new ServidorS3(BUCKET, S3_CLAVE, S3_SECRETO)
             .withNetwork(red)
-            .withNetworkAliases("almacen")
-            .withExposedPorts(7070)
-            .waitingFor(Wait.forListeningPort());
+            .withNetworkAliases("almacen");
     /** La misma imagen, encendida, para preparar y mirar el almacenamiento, crear claves y recibir avisos. */
     private final GenericContainer<?> herramientas = new GenericContainer<>(imagen)
             .withNetwork(red)

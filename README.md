@@ -17,6 +17,7 @@ Monolito modular: un paquete por módulo bajo `src/main/java/com/barberia/`.
 | `barberos` | barberos, servicios, horarios, bloqueos, cierre del día (A3, A4) |
 | `clientes` | fichas, notas, fidelización, lista de espera (A7, B3, B4) |
 | `correos` | cola, envío por Brevo y registro de correos (A8) |
+| `archivos` | imágenes en Cloudflare R2: fotos, QR y capturas de pago |
 | `configuracion` | reglas del negocio (A6) |
 | `auditoria` | registro de cambios (A15) |
 | `seguridad` | autenticación, roles, CORS (A13, A14) |
@@ -200,6 +201,81 @@ Un `FALLIDO` no se puede reenviar, porque su contenido ya se borró. Corregir la
 ### Cambiar la clave de cifrado
 
 Los pendientes cifrados con la clave anterior no se pueden leer con la nueva y pasan a `FALLIDO`. Cambiarla cuando no haya ninguno (`SELECT count(*) FROM email_enviado WHERE estado = 'PENDIENTE'`); lo ya enviado no se ve afectado. Si se filtró, cambiarla sin esperar: solo protege lo pendiente, también dentro de las copias de seguridad, y los enlaces de contraseña vencen a los 30 min.
+
+## Imágenes (F1-10)
+
+Las fotos, los QR de Yape y las capturas de pago se guardan en un bucket **privado** de Cloudflare R2; en la base solo queda su clave. El navegador las sube y las ve directamente en R2 con URLs prefirmadas de 5 minutos. Se admiten JPG, PNG y WebP de hasta 5 MB.
+
+> **Estado**: probado contra un S3 simulado. Falta crear la cuenta de R2 y hacer la [prueba con R2 real](#prueba-con-r2-real). Ningún endpoint lo usa todavía: llegan con F2-02 y F3-04/05.
+
+Cómo funciona (`ArchivosService`; quien lo llama comprueba los permisos):
+
+1. **Pedir**: se validan el tipo y el tamaño declarados y se entrega una URL de subida que solo sirve para ese tipo y ese tamaño, hacia una clave aleatoria de `temporal/`.
+2. **Confirmar**: la API mira en R2 el tamaño real y los primeros bytes. Si es válida, la copia a su clave definitiva (`fotos/`, `qr/` o `capturas/`), con la condición de que no haya cambiado desde que la miró; si no, la borra. La URL de subida nunca da acceso a la clave definitiva.
+3. **Vincular**: la clave se guarda en la misma transacción que la usa.
+
+La tabla `subida_archivo` apunta lo que habrá que borrar si nadie lo usa. Dos tareas borran, primero en R2 y después en la base; lo que falla se reintenta en la siguiente pasada. Una pasada se corta tras 3 fallos seguidos de R2 o al llegar a 5 minutos, para no frenar los correos:
+
+- **Capturas de pago**: cada día a las 5:10 de Lima, las de citas que empezaron hace 30 días o más, en cualquier estado. Se borran entre 30 y 31 días después de la cita. Si queda alguna vencida (R2 falla o falta configurarlo), el log lo dice cada día con un `ERROR`: "Quedan N capturas de pago vencidas sin borrar".
+- **Subidas abandonadas y archivos reemplazados**: cada hora. Una subida sin usar se borra en la primera pasada a partir de 24 horas y 5 minutos después de pedirla.
+
+### Variables
+
+| Variable | |
+| --- | --- |
+| `ARCHIVOS_S3_ENDPOINT` | `https://<ID_DE_CUENTA>.r2.cloudflarestorage.com`, **sin** el nombre del bucket al final |
+| `ARCHIVOS_S3_BUCKET` | nombre del bucket |
+| `ARCHIVOS_S3_ACCESS_KEY_ID`, `ARCHIVOS_S3_SECRET_ACCESS_KEY` | token de R2 limitado a ese bucket |
+| `ARCHIVOS_S3_TIEMPO_MAXIMO` | opcional (`10s`): límite de cada operación |
+| `ARCHIVOS_LIMPIEZA_CRON`, `ARCHIVOS_PURGA_CAPTURAS_CRON` | opcionales (`0 15 * * * *` y `0 10 5 * * *`, hora de Lima) |
+
+Sin las cuatro primeras la app arranca y lo avisa en el log, pero todo lo que use imágenes responde 503. Con solo algunas, no arranca. Al arrancar se comprueba que el bucket exista y se pueda leer; si no, queda un `ERROR` en el log ("No se puede usar el bucket de imágenes").
+
+**Al cambiar `ARCHIVOS_S3_BUCKET`**, antes copiar todos los objetos al bucket nuevo con las mismas claves, o vaciar el anterior. La purga solo mira el bucket configurado y da por borrado lo que no encuentra en él: las capturas del anterior quedarían allí sin rastro en la base.
+
+### Configurar R2
+
+1. Crear un bucket **solo para las imágenes**, distinto del de las copias de seguridad, y uno por entorno: las tareas de limpieza de una base no deben tocar las imágenes de otra. Dejarlo privado: sin dominio público ni URL `r2.dev`. **Sin** bloqueo de borrado (*Bucket lock*), que impediría la purga.
+2. En *Manage API tokens*, crear un token con permiso **Object Read & Write** aplicado **solo a ese bucket**. No reutilizar el de las copias. Ponerlo en las variables de la API en Railway.
+3. En el bucket, *Settings → CORS Policy → Add CORS policy → JSON*, con el origen de la web (el mismo de `FRONTEND_URL`; sin `/` final). Sin esto el navegador no puede subir:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://app.<dominio>"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["Content-Type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+   Ver una imagen con `<img>` no necesita CORS. Si la web lleva `Content-Security-Policy`, añadir el endpoint de R2 a `connect-src` (subir) y a `img-src` (ver).
+4. Recomendado, como red de seguridad: en *Settings → Object Lifecycle Rules*, dos reglas de borrado:
+   - prefijo `temporal/`, a los **2 días**;
+   - prefijo `capturas/`, a los **400 días**. Es la última red para una captura de la que la base perdió el rastro. No sustituye a la purga: la regla cuenta desde la subida y no sabe la fecha de la cita, así que tiene que cubrir el caso más largo: una cita reservada con 365 días de antelación (el máximo de `dias_max_adelante`) más los 30 de retención, con algo de margen. Con un plazo menor borraría capturas que aún hacen falta.
+
+   No crear reglas para `fotos/` ni `qr/`: borrarían archivos en uso.
+
+### Prueba con R2 real
+
+- Desde la web, subir y confirmar un JPG, un PNG y un WebP, y verlos con su enlace.
+- Una URL de subida usada con otro tamaño o con otro `Content-Type` da 403. Si R2 no hiciera cumplir el tamaño, la API lo rechaza igualmente al confirmar, pero el archivo grande llegaría a guardarse un momento.
+- Un PUT prefirmado al que se añade la cabecera `x-amz-copy-source`, que no va en la firma, se rechaza y no copia nada.
+- Con el token de la API: una lectura con `If-Match` y una copia con `x-amz-copy-source-if-match`, las dos con un ETag viejo, dan 412. De eso depende que nadie cambie el archivo mientras se comprueba.
+- Volver a subir con la misma URL después de confirmar no cambia la imagen que se ve.
+- Al ver una captura, la respuesta lleva `Cache-Control: private, no-store` y `Content-Disposition: inline` con el nombre `captura` y su extensión.
+- El objeto sin firma (la URL sin lo que sigue a `?`) no se puede ver.
+
+### Restaurar una copia de seguridad
+
+Las copias no incluyen las imágenes. Al volver a una copia anterior:
+
+- Las capturas purgadas desde entonces ya no existen (su enlace da 404); la purga siguiente quita sus claves.
+- Las fotos y los QR reemplazados desde entonces tampoco existen, y la base vuelve a apuntar a ellos: hay que subirlos de nuevo. Revisar los QR primero, porque sin él no se puede pagar escaneando.
+- Lo subido después de la copia queda en R2 sin que la base lo conozca. Revisar `capturas/`, `fotos/` y `qr/` y borrar a mano los objetos posteriores a la copia cuya clave no esté en `pago_adelanto.captura_key`, `barbero.foto_key` ni `barbero.yape_qr_key`. Empezar por `capturas/`, que lleva datos de clientes.
+
+Para una restauración de prueba, no dar a la API las variables del bucket de producción.
 
 ## Despliegue
 - `FRONTEND_URL` es obligatoria fuera del perfil `dev` (desde F1-05): URL `https` del frontend sin `/` final, por ejemplo `https://app.<dominio>`. Sin ella la app no arranca. Se usa en los enlaces de los correos. Debe tener el mismo origen que el que se pone en `CORS_ORIGINS` (mismo esquema, host y puerto).
